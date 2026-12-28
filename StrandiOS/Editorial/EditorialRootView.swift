@@ -11,8 +11,9 @@ struct EditorialRootView: View {
     @EnvironmentObject private var ble: BLEManager
     @EnvironmentObject private var live: LiveState
     @EnvironmentObject private var repo: Repository
+    @Environment(\.colorScheme) private var systemColorScheme
 
-    @AppStorage(EditorialTone.storageKey) private var toneRaw = EditorialTone.daylight.rawValue
+    @AppStorage(EditorialAppearance.storageKey) private var appearanceRaw = EditorialAppearance.system.rawValue
     @AppStorage(EditorialDemoData.storageKey) private var demoDataEnabled = false
 
     @StateObject private var store = EditorialDataStore()
@@ -23,8 +24,12 @@ struct EditorialRootView: View {
 
     let onSwitchToClassic: () -> Void
 
+    private var appearance: EditorialAppearance {
+        EditorialAppearance(rawValue: appearanceRaw) ?? .system
+    }
+
     private var tone: EditorialTone {
-        EditorialTone(rawValue: toneRaw) ?? .daylight
+        appearance.resolvedTone(systemScheme: systemColorScheme)
     }
 
     private var palette: EditorialPalette {
@@ -61,7 +66,9 @@ struct EditorialRootView: View {
                 tone: tone,
                 onToggleTone: {
                     withAnimation(.easeInOut(duration: 0.2)) {
-                        toneRaw = tone.toggled().rawValue
+                        appearanceRaw = (tone == .daylight
+                            ? EditorialAppearance.dark
+                            : EditorialAppearance.light).rawValue
                     }
                 },
                 onSync: {
@@ -137,7 +144,7 @@ struct EditorialRootView: View {
         }
         .background(palette.background.ignoresSafeArea())
         .environment(\.editorialPalette, palette)
-        .preferredColorScheme(tone.colorScheme)
+        .preferredColorScheme(appearance.colorScheme)
         .task {
             await refreshAll()
         }
@@ -172,7 +179,7 @@ struct EditorialRootView: View {
         case .editorialSettings:
             EditorialSettingsView(
                 demoDataEnabled: $demoDataEnabled,
-                toneRaw: $toneRaw,
+                appearanceRaw: $appearanceRaw,
                 onOpenDevices: { openAfterDismiss(.devices) },
                 onOpenLive: { openAfterDismiss(.live) },
                 onOpenUpstreamSettings: { openAfterDismiss(.settings) },

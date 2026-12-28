@@ -2,13 +2,10 @@
 import SwiftUI
 
 /// Surface polarity for the Editorial × Swiss iPhone UI.
-/// Stored independently from NOOP's upstream appearance preference so toggling
-/// Daylight ↔ Night Ink stays instant and leaves upstream Settings untouched.
+/// Daylight maps to the light palette (warm paper), Night Ink to the dark palette (OLED slate).
 enum EditorialTone: String, CaseIterable, Identifiable {
     case daylight
     case nightInk
-
-    static let storageKey = "editorial.tone"
 
     var id: String { rawValue }
 
@@ -25,9 +22,45 @@ enum EditorialTone: String, CaseIterable, Identifiable {
         case .nightInk: return .dark
         }
     }
+}
 
-    func toggled() -> EditorialTone {
-        self == .daylight ? .nightInk : .daylight
+/// User-selectable appearance for the Editorial UI: follow iOS (System), or force Light or Dark.
+/// Stored under NOOP's shared `theme.appearance` key (`AppearanceMode.storageKey`) so Classic NOOP
+/// and Editorial always agree on the active theme.
+enum EditorialAppearance: String, CaseIterable, Identifiable {
+    case system
+    case light
+    case dark
+
+    static let storageKey = "theme.appearance"
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .system: return "System"
+        case .light: return "Light"
+        case .dark: return "Dark"
+        }
+    }
+
+    /// `nil` for `.system` so SwiftUI follows the device's appearance setting.
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+
+    /// Resolves the active appearance to a concrete Editorial palette polarity. `.system` follows
+    /// the environment's live color scheme.
+    func resolvedTone(systemScheme: ColorScheme) -> EditorialTone {
+        switch self {
+        case .light: return .daylight
+        case .dark: return .nightInk
+        case .system: return systemScheme == .dark ? .nightInk : .daylight
+        }
     }
 }
 

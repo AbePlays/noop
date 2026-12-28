@@ -2,14 +2,15 @@
 import SwiftUI
 
 /// Minimal Editorial × Swiss settings sheet.
-/// Houses the dummy-data preview toggle, surface polarity, and clean links to upstream
+/// Houses the dummy-data preview toggle, appearance switcher, and clean links to upstream
 /// pairing / live HR / advanced settings without cluttering the main four tabs.
 struct EditorialSettingsView: View {
     @Environment(\.editorialPalette) private var palette
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var systemColorScheme
 
     @Binding var demoDataEnabled: Bool
-    @Binding var toneRaw: String
+    @Binding var appearanceRaw: String
     /// Live-HR Lock Screen / Dynamic Island banner. Off by default in Editorial; classic NOOP's own
     /// Settings switch is independent so the two shells never leak into each other.
     @AppStorage(UnitPrefs.editorialLiveActivityKey) private var liveActivityEnabled = false
@@ -18,8 +19,12 @@ struct EditorialSettingsView: View {
     let onOpenUpstreamSettings: () -> Void
     let onSwitchToClassic: () -> Void
 
+    private var appearance: EditorialAppearance {
+        EditorialAppearance(rawValue: appearanceRaw) ?? .system
+    }
+
     private var tone: EditorialTone {
-        EditorialTone(rawValue: toneRaw) ?? .daylight
+        appearance.resolvedTone(systemScheme: systemColorScheme)
     }
 
     var body: some View {
@@ -34,7 +39,7 @@ struct EditorialSettingsView: View {
                     sectionHeader("Appearance")
                         .padding(.top, 24)
                     EditorialRule()
-                    toneRow
+                    appearanceRow
                     EditorialRule()
 
                     sectionHeader("Lock Screen")
@@ -94,7 +99,7 @@ struct EditorialSettingsView: View {
                 }
             }
         }
-        .preferredColorScheme(tone.colorScheme)
+        .preferredColorScheme(appearance.colorScheme)
     }
 
     private func sectionHeader(_ text: String) -> some View {
@@ -147,29 +152,29 @@ struct EditorialSettingsView: View {
         .padding(.vertical, 14)
     }
 
-    private var toneRow: some View {
+    private var appearanceRow: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Surface tone")
+                Text("Theme")
                     .font(EditorialType.rowTitle)
                     .foregroundStyle(palette.ink)
-                Text(tone == .daylight ? "Warm paper & espresso ink" : "OLED dark slate & ivory ink")
+                Text(appearanceSubtitle)
                     .font(EditorialType.caption)
                     .foregroundStyle(palette.mutedInk)
             }
-            Spacer()
+            Spacer(minLength: 8)
             HStack(spacing: 0) {
-                ForEach(EditorialTone.allCases) { option in
-                    let selected = tone == option
+                ForEach(EditorialAppearance.allCases) { option in
+                    let selected = appearance == option
                     Button {
                         withAnimation(.easeInOut(duration: 0.18)) {
-                            toneRaw = option.rawValue
+                            appearanceRaw = option.rawValue
                         }
                     } label: {
                         Text(option.label)
                             .font(EditorialType.micro)
                             .foregroundStyle(selected ? palette.background : palette.mutedInk)
-                            .padding(.horizontal, 10)
+                            .padding(.horizontal, 8)
                             .padding(.vertical, 6)
                             .background(selected ? palette.ink : Color.clear)
                     }
@@ -182,6 +187,17 @@ struct EditorialSettingsView: View {
         }
         .padding(.horizontal, EditorialLayout.horizontalInset)
         .padding(.vertical, 14)
+    }
+
+    private var appearanceSubtitle: String {
+        switch appearance {
+        case .system:
+            return "Follows iOS — currently \(tone == .nightInk ? "dark" : "light")"
+        case .light:
+            return "Warm paper & espresso ink"
+        case .dark:
+            return "OLED dark slate & ivory ink"
+        }
     }
 
     private func linkRow(
