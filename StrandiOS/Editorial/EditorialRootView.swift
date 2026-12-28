@@ -13,6 +13,7 @@ struct EditorialRootView: View {
     @EnvironmentObject private var repo: Repository
 
     @AppStorage(EditorialTone.storageKey) private var toneRaw = EditorialTone.daylight.rawValue
+    @AppStorage(EditorialDemoData.storageKey) private var demoDataEnabled = false
 
     @StateObject private var store = EditorialDataStore()
     @State private var selectedTab: EditorialTab = .today
@@ -31,11 +32,13 @@ struct EditorialRootView: View {
     }
 
     private var batteryText: String? {
+        if demoDataEnabled { return "74%" }
         guard live.activeIsWhoop, let pct = live.batteryPct else { return nil }
         return "\(Int(pct.rounded()))%"
     }
 
     private var statusText: String {
+        if demoDataEnabled { return "Sample" }
         if live.backfilling { return "Syncing…" }
         guard let last = live.lastSyncedAt else {
             return live.connected ? "Connected" : "Offline"
@@ -49,11 +52,12 @@ struct EditorialRootView: View {
     var body: some View {
         VStack(spacing: 0) {
             EditorialTopBar(
-                deviceLabel: live.activeIsWhoop ? "WHOOP 4.0" : "Device",
+                deviceLabel: demoDataEnabled ? "WHOOP 4.0" : (live.activeIsWhoop ? "WHOOP 4.0" : "Device"),
                 batteryText: batteryText,
                 statusText: statusText,
-                isConnected: live.connected,
-                isSyncing: live.backfilling,
+                isConnected: demoDataEnabled ? true : live.connected,
+                isSyncing: demoDataEnabled ? false : live.backfilling,
+                isDemoMode: demoDataEnabled,
                 tone: tone,
                 onToggleTone: {
                     withAnimation(.easeInOut(duration: 0.2)) {
@@ -61,15 +65,16 @@ struct EditorialRootView: View {
                     }
                 },
                 onSync: {
+                    guard !demoDataEnabled else { return }
                     ble.requestSync(.manual)
                     Task {
                         await repo.refresh()
-                        await store.reload(from: repo)
+                        await store.reload(from: repo, demoMode: false)
                     }
                 },
                 onOpenDevices: { activeSheet = .devices },
                 onOpenLive: { activeSheet = .live },
-                onOpenSettings: { activeSheet = .settings },
+                onOpenSettings: { activeSheet = .editorialSettings },
                 onSwitchToClassic: onSwitchToClassic
             )
 
@@ -137,7 +142,11 @@ struct EditorialRootView: View {
             await refreshAll()
         }
         .onChangeCompat(of: repo.refreshSeq) { _ in
-            Task { await store.reload(from: repo) }
+            guard !demoDataEnabled else { return }
+            Task { await store.reload(from: repo, demoMode: false) }
+        }
+        .onChangeCompat(of: demoDataEnabled) { enabled in
+            Task { await store.reload(from: repo, demoMode: enabled) }
         }
         .sheet(item: $activeSheet) { sheet in
             utilitySheetView(sheet)
@@ -145,27 +154,49 @@ struct EditorialRootView: View {
     }
 
     private func refreshAll() async {
-        await repo.refresh()
-        await store.reload(from: repo)
+        if !demoDataEnabled {
+            await repo.refresh()
+        }
+        await store.reload(from: repo, demoMode: demoDataEnabled)
+    }
+
+    private func openAfterDismiss(_ target: UtilitySheet) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            activeSheet = target
+        }
     }
 
     @ViewBuilder
     private func utilitySheetView(_ sheet: UtilitySheet) -> some View {
-        NavigationStack {
-            Group {
-                switch sheet {
-                case .devices: DevicesView()
-                case .live: LiveView()
-                case .settings: SettingsView()
+        switch sheet {
+        case .editorialSettings:
+            EditorialSettingsView(
+                demoDataEnabled: $demoDataEnabled,
+                toneRaw: $toneRaw,
+                onOpenDevices: { openAfterDismiss(.devices) },
+                onOpenLive: { openAfterDismiss(.live) },
+                onOpenUpstreamSettings: { openAfterDismiss(.settings) },
+                onSwitchToClassic: onSwitchToClassic
+            )
+            .environment(\.editorialPalette, palette)
+        case .devices, .live, .settings:
+            NavigationStack {
+                Group {
+                    switch sheet {
+                    case .devices: DevicesView()
+                    case .live: LiveView()
+                    case .settings: SettingsView()
+                    case .editorialSettings: EmptyView()
+                    }
                 }
-            }
-            .background(StrandPalette.surfaceBase.ignoresSafeArea())
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.hidden, for: .navigationBar)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { activeSheet = nil }
-                        .foregroundStyle(StrandPalette.accent)
+                .background(StrandPalette.surfaceBase.ignoresSafeArea())
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbarBackground(.hidden, for: .navigationBar)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Done") { activeSheet = nil }
+                            .foregroundStyle(StrandPalette.accent)
+                    }
                 }
             }
         }
@@ -173,7 +204,7 @@ struct EditorialRootView: View {
 }
 
 private enum UtilitySheet: String, Identifiable {
-    case devices, live, settings
+    case editorialSettings, devices, live, settings
     var id: String { rawValue }
 }
 #endif

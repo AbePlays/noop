@@ -1,0 +1,188 @@
+#if os(iOS)
+import SwiftUI
+
+/// Minimal Editorial × Swiss settings sheet.
+/// Houses the dummy-data preview toggle, surface polarity, and clean links to upstream
+/// pairing / live HR / advanced settings without cluttering the main four tabs.
+struct EditorialSettingsView: View {
+    @Environment(\.editorialPalette) private var palette
+    @Environment(\.dismiss) private var dismiss
+
+    @Binding var demoDataEnabled: Bool
+    @Binding var toneRaw: String
+    let onOpenDevices: () -> Void
+    let onOpenLive: () -> Void
+    let onOpenUpstreamSettings: () -> Void
+    let onSwitchToClassic: () -> Void
+
+    private var tone: EditorialTone {
+        EditorialTone(rawValue: toneRaw) ?? .daylight
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    sectionHeader("Preview")
+                    EditorialRule()
+                    demoToggleRow
+                    EditorialRule()
+
+                    sectionHeader("Appearance")
+                        .padding(.top, 24)
+                    EditorialRule()
+                    toneRow
+                    EditorialRule()
+
+                    sectionHeader("Strap & App")
+                        .padding(.top, 24)
+                    EditorialRule()
+                    linkRow(title: "Devices & pairing", subtitle: "WHOOP 4.0 bond & management", action: {
+                        dismiss()
+                        onOpenDevices()
+                    })
+                    EditorialRule()
+                    linkRow(title: "Live heart rate", subtitle: "Real-time stream & R-R console", action: {
+                        dismiss()
+                        onOpenLive()
+                    })
+                    EditorialRule()
+                    linkRow(title: "Advanced NOOP settings", subtitle: "Apple Health, units, backups, alarms", action: {
+                        dismiss()
+                        onOpenUpstreamSettings()
+                    })
+                    EditorialRule()
+                    linkRow(title: "Switch to Classic NOOP UI", subtitle: "Temporarily use upstream tabs", accent: palette.mutedInk, action: {
+                        dismiss()
+                        onSwitchToClassic()
+                    })
+                    EditorialRule()
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        EditorialKicker(text: "Editorial × Swiss · branch editorial-ui")
+                        Text("Built directly on NOOP’s Bluetooth, analytics, and local SQLite layers.")
+                            .font(EditorialType.caption)
+                            .foregroundStyle(palette.mutedInk)
+                    }
+                    .padding(.horizontal, EditorialLayout.horizontalInset)
+                    .padding(.top, 24)
+                    .padding(.bottom, 32)
+                }
+            }
+            .background(palette.background.ignoresSafeArea())
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Text("SETTINGS")
+                        .font(EditorialType.micro)
+                        .tracking(1.0)
+                        .foregroundStyle(palette.ink)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }
+                        .font(EditorialType.caption.weight(.medium))
+                        .foregroundStyle(palette.sage)
+                }
+            }
+        }
+        .preferredColorScheme(tone.colorScheme)
+    }
+
+    private func sectionHeader(_ text: String) -> some View {
+        EditorialKicker(text: text)
+            .padding(.horizontal, EditorialLayout.horizontalInset)
+            .padding(.vertical, 12)
+    }
+
+    private var demoToggleRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle(isOn: $demoDataEnabled) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Use dummy data")
+                        .font(EditorialType.rowTitle)
+                        .foregroundStyle(palette.ink)
+                    Text("Preview all 4 tabs with 30 days of sample WHOOP 4.0 data.")
+                        .font(EditorialType.caption)
+                        .foregroundStyle(palette.mutedInk)
+                }
+            }
+            .tint(palette.sage)
+
+            if demoDataEnabled {
+                Text("Demo mode is active — changes in Log stay in memory and never touch your SQLite database.")
+                    .font(EditorialType.scaleMono)
+                    .foregroundStyle(palette.amber)
+                    .padding(.top, 2)
+            }
+        }
+        .padding(.horizontal, EditorialLayout.horizontalInset)
+        .padding(.vertical, 14)
+        .background(demoDataEnabled ? palette.paper : Color.clear)
+    }
+
+    private var toneRow: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Surface tone")
+                    .font(EditorialType.rowTitle)
+                    .foregroundStyle(palette.ink)
+                Text(tone == .daylight ? "Warm paper & espresso ink" : "OLED dark slate & ivory ink")
+                    .font(EditorialType.caption)
+                    .foregroundStyle(palette.mutedInk)
+            }
+            Spacer()
+            HStack(spacing: 0) {
+                ForEach(EditorialTone.allCases) { option in
+                    let selected = tone == option
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.18)) {
+                            toneRaw = option.rawValue
+                        }
+                    } label: {
+                        Text(option.label)
+                            .font(EditorialType.micro)
+                            .foregroundStyle(selected ? palette.background : palette.mutedInk)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(selected ? palette.ink : Color.clear)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .overlay {
+                Rectangle().stroke(palette.rule, lineWidth: 1)
+            }
+        }
+        .padding(.horizontal, EditorialLayout.horizontalInset)
+        .padding(.vertical, 14)
+    }
+
+    private func linkRow(
+        title: String,
+        subtitle: String,
+        accent: Color? = nil,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(EditorialType.rowTitle)
+                        .foregroundStyle(accent ?? palette.ink)
+                    Text(subtitle)
+                        .font(EditorialType.caption)
+                        .foregroundStyle(palette.mutedInk)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(palette.mutedInk.opacity(0.6))
+            }
+            .padding(.horizontal, EditorialLayout.horizontalInset)
+            .padding(.vertical, 14)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+#endif

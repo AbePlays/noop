@@ -170,6 +170,7 @@ struct EditorialTopBar: View {
     let statusText: String
     let isConnected: Bool
     let isSyncing: Bool
+    let isDemoMode: Bool
     let tone: EditorialTone
     let onToggleTone: () -> Void
     let onSync: () -> Void
@@ -180,6 +181,22 @@ struct EditorialTopBar: View {
 
     var body: some View {
         HStack(spacing: 10) {
+            if isDemoMode {
+                Button(action: onOpenSettings) {
+                    Text("DEMO")
+                        .font(EditorialType.scaleMono.weight(.semibold))
+                        .tracking(0.8)
+                        .foregroundStyle(palette.amber)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .overlay {
+                            Rectangle().stroke(palette.amber, lineWidth: 1)
+                        }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Demo mode active. Tap to open Settings.")
+            }
+
             HStack(spacing: 6) {
                 Circle()
                     .fill(isSyncing ? palette.amber : (isConnected ? palette.sage : palette.mutedInk.opacity(0.5)))
@@ -219,21 +236,15 @@ struct EditorialTopBar: View {
             .buttonStyle(.plain)
             .accessibilityLabel(tone == .daylight ? "Switch to Night Ink" : "Switch to Daylight")
 
-            Menu {
-                Button("Sync strap now", systemImage: "arrow.clockwise", action: onSync)
-                Button("Live heart rate", systemImage: "waveform.path.ecg", action: onOpenLive)
-                Button("Devices & pairing", systemImage: "dot.radiowaves.left.and.right", action: onOpenDevices)
-                Button("Settings", systemImage: "gearshape", action: onOpenSettings)
-                Divider()
-                Button("Switch to Classic NOOP UI", systemImage: "rectangle.on.rectangle", action: onSwitchToClassic)
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 13, weight: .medium))
+            Button(action: onOpenSettings) {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 12.5, weight: .regular))
                     .foregroundStyle(palette.ink)
                     .frame(width: 26, height: 26)
                     .contentShape(Rectangle())
             }
-            .accessibilityLabel("More actions")
+            .buttonStyle(.plain)
+            .accessibilityLabel("Settings")
         }
         .padding(.horizontal, EditorialLayout.horizontalInset)
         .padding(.vertical, 10)

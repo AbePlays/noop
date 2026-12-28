@@ -16,9 +16,12 @@ final class EditorialDataStore: ObservableObject {
     @Published private(set) var workouts: [WorkoutRow] = []
     @Published private(set) var journalEntries: [JournalEntry] = []
     @Published private(set) var isLoaded = false
+    @Published private(set) var isDemoMode = false
 
     private var rawDays: [DailyMetric] = []                               // oldest -> newest
     private var sleepsByDay: [String: [CachedSleepSession]] = [:]
+    private var demoRawSignals: [String: [SignalKey: Double]] = [:]
+    private var demoEventsByDay: [String: [TimelineEvent]] = [:]
 
     private static let dayParser: DateFormatter = {
         let f = DateFormatter()
@@ -57,7 +60,24 @@ final class EditorialDataStore: ObservableObject {
 
     // MARK: - Loading
 
-    func reload(from repo: Repository) async {
+    func reload(from repo: Repository, demoMode: Bool = false) async {
+        self.isDemoMode = demoMode
+        if demoMode {
+            let dataset = EditorialDemoData.generate()
+            self.summaries = dataset.summaries
+            self.demoRawSignals = dataset.rawSignals
+            self.demoEventsByDay = dataset.eventsByDay
+            self.rawDays = []
+            self.workouts = []
+            self.journalEntries = []
+            self.sleepsByDay = [:]
+            if selectedDayKey.isEmpty || !dataset.summaries.contains(where: { $0.dayKey == selectedDayKey }) {
+                selectedDayKey = dataset.summaries.last?.dayKey ?? Repository.localDayKey(Date())
+            }
+            isLoaded = true
+            return
+        }
+
         let loadedWorkouts = await repo.workoutRows(days: 120)
         let loadedJournal = await repo.journalEntries(days: 120)
         let days = repo.days.sorted { $0.day < $1.day }
@@ -67,6 +87,8 @@ final class EditorialDataStore: ObservableObject {
         self.workouts = loadedWorkouts
         self.journalEntries = loadedJournal
         self.sleepsByDay = Self.groupSleepsByDay(sleeps)
+        self.demoRawSignals = [:]
+        self.demoEventsByDay = [:]
 
         let built = days.indices.map { idx in
             Self.buildDaySummary(
@@ -122,6 +144,20 @@ final class EditorialDataStore: ObservableObject {
     // MARK: - Rolling personal baselines & trend series
 
     func baselines(window: EditorialWindow = .d14) -> [PersonalBaseline] {
+        if isDemoMode {
+            guard let endIdx = summaries.firstIndex(where: { $0.dayKey == selectedDayKey }) else {
+                return []
+            }
+            let slice = Array(summaries[0...endIdx].suffix(window.rawValue))
+            let currentKey = summaries[endIdx].dayKey
+            let keys: [SignalKey] = [.hrv, .rhr, .sleepDuration, .respRate, .skinTemp]
+            return keys.compactMap { key in
+                let currentVal = demoRawSignals[currentKey]?[key]
+                let history = slice.compactMap { demoRawSignals[$0.dayKey]?[key] }
+                return EditorialMath.buildBaseline(key: key, current: currentVal, history: history)
+            }
+        }
+
         guard let endIdx = rawDays.firstIndex(where: { $0.day == selectedDayKey }) else {
             return []
         }
@@ -145,6 +181,13 @@ final class EditorialDataStore: ObservableObject {
     }
 
     func series(for key: SignalKey, window: EditorialWindow) -> [Double] {
+        if isDemoMode {
+            guard !summaries.isEmpty else { return [] }
+            let endIdx = summaries.firstIndex(where: { $0.dayKey == selectedDayKey }) ?? (summaries.count - 1)
+            let slice = Array(summaries[0...endIdx].suffix(window.rawValue))
+            return slice.compactMap { demoRawSignals[$0.dayKey]?[key] }
+        }
+
         guard !rawDays.isEmpty else { return [] }
         let endIdx = rawDays.firstIndex(where: { $0.day == selectedDayKey }) ?? (rawDays.count - 1)
         let slice = Array(rawDays[0...endIdx].suffix(window.rawValue))
@@ -159,6 +202,10 @@ final class EditorialDataStore: ObservableObject {
     // MARK: - Chronological day timeline
 
     func timelineEvents(for dayKey: String) -> [TimelineEvent] {
+        if isDemoMode {
+            return (demoEventsByDay[dayKey] ?? []).sorted { $0.sortTimestamp < $1.sortTimestamp }
+        }
+
         var events: [TimelineEvent] = []
         let dayStartTs = Self.startOfDayTs(dayKey) ?? Int(Date().timeIntervalSince1970)
 
@@ -276,6 +323,22 @@ final class EditorialDataStore: ObservableObject {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         let targetDay = selectedDayKey.isEmpty ? Repository.localDayKey(Date()) : selectedDayKey
+        if isDemoMode {
+            let now = Date()
+            let event = TimelineEvent(
+                id: "demo-note-\(UUID().uuidString)",
+                sortTimestamp: Int(now.timeIntervalSince1970),
+                timeLabel: Self.timeFormatter.string(from: now),
+                kind: .journal,
+                title: trimmed,
+                detail: detail ?? "Demo note (in-memory only)",
+                chips: [],
+                sleepBar: nil,
+                deletableQuestion: trimmed
+            )
+            demoEventsByDay[targetDay, default: []].append(event)
+            return
+        }
         await repo.saveJournalAnswer(
             day: targetDay,
             question: trimmed,
@@ -286,6 +349,10 @@ final class EditorialDataStore: ObservableObject {
     }
 
     func removeJournalEntry(question: String, dayKey: String, repo: Repository) async {
+        if isDemoMode {
+            demoEventsByDay[dayKey]?.removeAll { $0.deletableQuestion == question }
+            return
+        }
         await repo.clearJournalAnswer(day: dayKey, question: question)
         journalEntries = await repo.journalEntries(days: 120)
     }
