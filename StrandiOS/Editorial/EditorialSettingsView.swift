@@ -10,6 +10,9 @@ struct EditorialSettingsView: View {
 
     @Binding var demoDataEnabled: Bool
     @Binding var toneRaw: String
+    /// Live-HR Lock Screen / Dynamic Island banner. Off by default in Editorial; classic NOOP's own
+    /// Settings switch is independent so the two shells never leak into each other.
+    @AppStorage(UnitPrefs.editorialLiveActivityKey) private var liveActivityEnabled = false
     let onOpenDevices: () -> Void
     let onOpenLive: () -> Void
     let onOpenUpstreamSettings: () -> Void
@@ -32,6 +35,12 @@ struct EditorialSettingsView: View {
                         .padding(.top, 24)
                     EditorialRule()
                     toneRow
+                    EditorialRule()
+
+                    sectionHeader("Lock Screen")
+                        .padding(.top, 24)
+                    EditorialRule()
+                    liveActivityToggleRow
                     EditorialRule()
 
                     sectionHeader("Strap & App")
@@ -118,6 +127,24 @@ struct EditorialSettingsView: View {
         .padding(.horizontal, EditorialLayout.horizontalInset)
         .padding(.vertical, 14)
         .background(demoDataEnabled ? palette.paper : Color.clear)
+    }
+
+    private var liveActivityToggleRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle(isOn: $liveActivityEnabled) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Live heart rate banner")
+                        .font(EditorialType.rowTitle)
+                        .foregroundStyle(palette.ink)
+                    Text("Show live BPM on the Lock Screen and Dynamic Island. Off by default — you can also swipe a banner away on the Lock Screen.")
+                        .font(EditorialType.caption)
+                        .foregroundStyle(palette.mutedInk)
+                }
+            }
+            .tint(palette.sage)
+        }
+        .padding(.horizontal, EditorialLayout.horizontalInset)
+        .padding(.vertical, 14)
     }
 
     private var toneRow: some View {
