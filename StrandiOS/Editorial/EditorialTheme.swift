@@ -132,7 +132,6 @@ enum EditorialLayout {
     static let horizontalInset: CGFloat = 18
     static let hairline: CGFloat = 1
     static let strongRule: CGFloat = 1.5
-    static let tabBarHeight: CGFloat = 52
 }
 
 private struct EditorialPaletteKey: EnvironmentKey {

@@ -240,38 +240,4 @@ struct EditorialTopBar: View {
         .overlay(alignment: .bottom) { EditorialRule() }
     }
 }
-
-/// Hairline 4-tab bar with a single crisp sage top indicator line.
-struct EditorialTabBar: View {
-    @Environment(\.editorialPalette) private var palette
-    @Binding var selectedTab: EditorialTab
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(EditorialTab.allCases) { tab in
-                let isSelected = selectedTab == tab
-                Button {
-                    selectedTab = tab
-                } label: {
-                    VStack(spacing: 0) {
-                        Rectangle()
-                            .fill(isSelected ? palette.sage : Color.clear)
-                            .frame(height: 2)
-                        Text(tab.label.uppercased())
-                            .font(EditorialType.micro)
-                            .tracking(0.8)
-                            .foregroundStyle(isSelected ? palette.ink : palette.mutedInk)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: EditorialLayout.tabBarHeight - 2)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(isSelected ? .isSelected : [])
-            }
-        }
-        .background(palette.background)
-        .overlay(alignment: .top) { EditorialRule() }
-    }
-}
 #endif

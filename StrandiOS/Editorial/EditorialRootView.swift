@@ -73,59 +73,62 @@ struct EditorialRootView: View {
                 onSwitchToClassic: onSwitchToClassic
             )
 
-            Group {
-                switch selectedTab {
-                case .today:
-                    TodayEditorialView(
-                        summary: store.currentSummary,
-                        eventCount: store.timelineEvents(for: store.selectedDayKey).count,
-                        canStepBack: store.canStepBackward,
-                        canStepForward: store.canStepForward,
-                        onStepDay: { store.stepSelectedDay(by: $0) },
-                        onJumpToBand: { key in
-                            expandedSignal = key
-                            selectedTab = .body
-                        },
-                        onOpenLog: { selectedTab = .log },
-                        onOpenArchive: { selectedTab = .archive },
-                        onRefresh: refreshAll
-                    )
-                case .body:
-                    BodyBaselineView(
-                        summary: store.currentSummary,
-                        baselines: store.baselines(window: .d14),
-                        expandedSignal: $expandedSignal,
-                        onRefresh: refreshAll
-                    )
-                case .log:
-                    LogTimelineView(
-                        summary: store.currentSummary,
-                        events: store.timelineEvents(for: store.selectedDayKey),
-                        onAddNote: { text in
-                            await store.addJournalNote(text, repo: repo)
-                        },
-                        onDeleteJournal: { question in
-                            await store.removeJournalEntry(question: question, dayKey: store.selectedDayKey, repo: repo)
-                        },
-                        onRefresh: refreshAll
-                    )
-                case .archive:
-                    ArchiveIndexView(
-                        summary: store.currentSummary,
-                        recentSummaries: store.recentSummariesNewestFirst,
-                        window: $archiveWindow,
-                        seriesProvider: { key, win in store.series(for: key, window: win) },
-                        onSelectDay: { dayKey in
-                            store.selectDay(dayKey)
-                            selectedTab = .today
-                        },
-                        onRefresh: refreshAll
-                    )
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            TabView(selection: $selectedTab) {
+                TodayEditorialView(
+                    summary: store.currentSummary,
+                    eventCount: store.timelineEvents(for: store.selectedDayKey).count,
+                    canStepBack: store.canStepBackward,
+                    canStepForward: store.canStepForward,
+                    onStepDay: { store.stepSelectedDay(by: $0) },
+                    onJumpToBand: { key in
+                        expandedSignal = key
+                        selectedTab = .body
+                    },
+                    onOpenLog: { selectedTab = .log },
+                    onOpenArchive: { selectedTab = .archive },
+                    onRefresh: refreshAll
+                )
+                .tabItem { Label("Today", systemImage: "square.grid.2x2") }
+                .tag(EditorialTab.today)
 
-            EditorialTabBar(selectedTab: $selectedTab)
+                BodyBaselineView(
+                    summary: store.currentSummary,
+                    baselines: store.baselines(window: .d14),
+                    expandedSignal: $expandedSignal,
+                    onRefresh: refreshAll
+                )
+                .tabItem { Label("Body", systemImage: "slider.horizontal.3") }
+                .tag(EditorialTab.body)
+
+                LogTimelineView(
+                    summary: store.currentSummary,
+                    events: store.timelineEvents(for: store.selectedDayKey),
+                    onAddNote: { text in
+                        await store.addJournalNote(text, repo: repo)
+                    },
+                    onDeleteJournal: { question in
+                        await store.removeJournalEntry(question: question, dayKey: store.selectedDayKey, repo: repo)
+                    },
+                    onRefresh: refreshAll
+                )
+                .tabItem { Label("Log", systemImage: "clock") }
+                .tag(EditorialTab.log)
+
+                ArchiveIndexView(
+                    summary: store.currentSummary,
+                    recentSummaries: store.recentSummariesNewestFirst,
+                    window: $archiveWindow,
+                    seriesProvider: { key, win in store.series(for: key, window: win) },
+                    onSelectDay: { dayKey in
+                        store.selectDay(dayKey)
+                        selectedTab = .today
+                    },
+                    onRefresh: refreshAll
+                )
+                .tabItem { Label("Archive", systemImage: "chart.line.uptrend.xyaxis") }
+                .tag(EditorialTab.archive)
+            }
+            .tint(palette.sage)
         }
         .background(palette.background.ignoresSafeArea())
         .environment(\.editorialPalette, palette)
