@@ -455,6 +455,9 @@ private struct iOSRootView: View {
     @AppStorage("noop.onboarded") private var onboarded = false
     @AppStorage("noop.lastSeenChangelogVersion") private var lastSeenChangelog = ""
     @AppStorage("noop.acceptedTermsVersion") private var acceptedTerms = ""
+    /// Opt-in Editorial × Swiss iPhone UI shell. Defaults ON in this fork while keeping
+    /// `RootTabView` untouched for conflict-free upstream rebases.
+    @AppStorage("noop.editorialUIEnabled") private var editorialUIEnabled = true
     @State private var showWhatsNew = false
     /// Starts false so a cold-launch external action can't race this view's onAppear decision about the
     /// automatic What's New sheet. It becomes true only when no sheet is due or its dismissal completes.
@@ -482,9 +485,31 @@ private struct iOSRootView: View {
 
     private var shell: some View {
         ZStack {
-            RootTabView(homeScreenQuickActionsEnabled:
-                demoBypass || (onboarded && acceptedTerms == Terms.currentVersion
-                    && automaticLaunchSheetResolved))
+            if editorialUIEnabled {
+                EditorialRootView(onSwitchToClassic: { editorialUIEnabled = false })
+            } else {
+                RootTabView(homeScreenQuickActionsEnabled:
+                    demoBypass || (onboarded && acceptedTerms == Terms.currentVersion
+                        && automaticLaunchSheetResolved))
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    Button {
+                        editorialUIEnabled = true
+                    } label: {
+                        HStack {
+                            Text("CLASSIC NOOP UI")
+                            Spacer()
+                            Text("RETURN TO EDITORIAL →")
+                        }
+                        .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                        .tracking(0.6)
+                        .foregroundStyle(Color(red: 0.95, green: 0.94, blue: 0.91))
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 6)
+                        .background(Color(red: 0.10, green: 0.10, blue: 0.09))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
             if !onboarded && !demoBypass {
                 OnboardingWizard(onFinished: {
                     onboarded = true
