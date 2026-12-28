@@ -1,0 +1,484 @@
+#if os(iOS)
+import Foundation
+import StrandAnalytics
+import WhoopStore
+
+/// Thin adapter that reshapes NOOP's `Repository` caches into the 4-entity Editorial schema
+/// (`DaySummary`, `SignalReading`, `PersonalBaseline`, `TimelineEvent`).
+///
+/// Read-only with respect to physiology tables: `WhoopStore` and `StrandAnalytics` remain
+/// untouched so upstream rebases stay conflict-free. Journal notes & quick tags persist
+/// directly into NOOP's native `noop-journal` namespace via `Repository`.
+@MainActor
+final class EditorialDataStore: ObservableObject {
+    @Published private(set) var summaries: [DaySummary] = []              // oldest -> newest
+    @Published private(set) var selectedDayKey: String = ""
+    @Published private(set) var workouts: [WorkoutRow] = []
+    @Published private(set) var journalEntries: [JournalEntry] = []
+    @Published private(set) var isLoaded = false
+
+    private var rawDays: [DailyMetric] = []                               // oldest -> newest
+    private var sleepsByDay: [String: [CachedSleepSession]] = [:]
+
+    private static let dayParser: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+
+    private static let shortDateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale.current
+        f.dateFormat = "EEE, MMM d"
+        return f
+    }()
+
+    private static let upperDateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "EEE d MMM"
+        return f
+    }()
+
+    private static let weekdayFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale.current
+        f.dateFormat = "EEEE"
+        return f
+    }()
+
+    private static let timeFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale.current
+        f.dateFormat = "HH:mm"
+        return f
+    }()
+
+    // MARK: - Loading
+
+    func reload(from repo: Repository) async {
+        let loadedWorkouts = await repo.workoutRows(days: 120)
+        let loadedJournal = await repo.journalEntries(days: 120)
+        let days = repo.days.sorted { $0.day < $1.day }
+        let sleeps = repo.sleeps
+
+        self.rawDays = days
+        self.workouts = loadedWorkouts
+        self.journalEntries = loadedJournal
+        self.sleepsByDay = Self.groupSleepsByDay(sleeps)
+
+        let built = days.indices.map { idx in
+            Self.buildDaySummary(
+                at: idx,
+                days: days,
+                sleepsByDay: sleepsByDay
+            )
+        }
+        self.summaries = built
+
+        if selectedDayKey.isEmpty || !built.contains(where: { $0.dayKey == selectedDayKey }) {
+            selectedDayKey = built.last?.dayKey ?? Repository.localDayKey(Date())
+        }
+        isLoaded = true
+    }
+
+    func selectDay(_ dayKey: String) {
+        selectedDayKey = dayKey
+    }
+
+    func stepSelectedDay(by offset: Int) {
+        guard !summaries.isEmpty else { return }
+        guard let idx = summaries.firstIndex(where: { $0.dayKey == selectedDayKey }) else {
+            selectedDayKey = summaries.last!.dayKey
+            return
+        }
+        let next = max(0, min(summaries.count - 1, idx + offset))
+        selectedDayKey = summaries[next].dayKey
+    }
+
+    var canStepBackward: Bool {
+        guard let idx = summaries.firstIndex(where: { $0.dayKey == selectedDayKey }) else { return false }
+        return idx > 0
+    }
+
+    var canStepForward: Bool {
+        guard let idx = summaries.firstIndex(where: { $0.dayKey == selectedDayKey }) else { return false }
+        return idx < summaries.count - 1
+    }
+
+    var currentSummary: DaySummary? {
+        summaries.first(where: { $0.dayKey == selectedDayKey }) ?? summaries.last
+    }
+
+    var currentRawDay: DailyMetric? {
+        rawDays.first(where: { $0.day == selectedDayKey }) ?? rawDays.last
+    }
+
+    var recentSummariesNewestFirst: [DaySummary] {
+        Array(summaries.suffix(14).reversed())
+    }
+
+    // MARK: - Rolling personal baselines & trend series
+
+    func baselines(window: EditorialWindow = .d14) -> [PersonalBaseline] {
+        guard let endIdx = rawDays.firstIndex(where: { $0.day == selectedDayKey }) else {
+            return []
+        }
+        let slice = Array(rawDays[0...endIdx].suffix(window.rawValue))
+        let current = rawDays[endIdx]
+        let keys: [SignalKey] = [.hrv, .rhr, .sleepDuration, .respRate, .skinTemp]
+
+        return keys.compactMap { key in
+            let currentVal = Self.value(for: key, in: current)
+            let history = slice.compactMap { Self.value(for: key, in: $0) }
+            // Keep skinTemp histories on a single scale (deviation vs absolute).
+            let filteredHistory: [Double]
+            if key == .skinTemp, let c = currentVal {
+                let wantAbs = VitalBands.isAbsoluteSkinTemp(c)
+                filteredHistory = history.filter { VitalBands.isAbsoluteSkinTemp($0) == wantAbs }
+            } else {
+                filteredHistory = history
+            }
+            return EditorialMath.buildBaseline(key: key, current: currentVal, history: filteredHistory)
+        }
+    }
+
+    func series(for key: SignalKey, window: EditorialWindow) -> [Double] {
+        guard !rawDays.isEmpty else { return [] }
+        let endIdx = rawDays.firstIndex(where: { $0.day == selectedDayKey }) ?? (rawDays.count - 1)
+        let slice = Array(rawDays[0...endIdx].suffix(window.rawValue))
+        let values = slice.compactMap { Self.value(for: key, in: $0) }
+        if key == .skinTemp, let last = values.last {
+            let wantAbs = VitalBands.isAbsoluteSkinTemp(last)
+            return values.filter { VitalBands.isAbsoluteSkinTemp($0) == wantAbs }
+        }
+        return values
+    }
+
+    // MARK: - Chronological day timeline
+
+    func timelineEvents(for dayKey: String) -> [TimelineEvent] {
+        var events: [TimelineEvent] = []
+        let dayStartTs = Self.startOfDayTs(dayKey) ?? Int(Date().timeIntervalSince1970)
+
+        // 1. Primary sleep session for this day.
+        if let summary = summaries.first(where: { $0.dayKey == dayKey }),
+           let sleep = summary.sleep {
+            let primarySession = sleepsByDay[dayKey]?.max(by: { ($0.endTs - $0.effectiveStartTs) < ($1.endTs - $1.effectiveStartTs) })
+            let sortTs = primarySession?.effectiveStartTs ?? (dayStartTs - 3600)
+            var chips: [(String, String)] = [
+                ("Deep", sleep.deepLabel),
+                ("REM", sleep.remLabel)
+            ]
+            if let eff = sleep.efficiencyPct {
+                chips.append(("Eff", "\(eff)%"))
+            }
+            events.append(TimelineEvent(
+                id: "sleep-\(dayKey)",
+                sortTimestamp: sortTs,
+                timeLabel: sleep.onsetTimeLabel ?? "Sleep",
+                kind: .sleep,
+                title: "Sleep · \(sleep.totalLabel)",
+                detail: sleep.summaryRangeLabel,
+                chips: chips,
+                sleepBar: sleep,
+                deletableQuestion: nil
+            ))
+
+            // 2. Morning baseline immediately following wake.
+            let wakeTs = primarySession?.endTs ?? (dayStartTs + 7 * 3600)
+            var bChips: [(String, String)] = []
+            if let hrv = summary.signals[.hrv] {
+                bChips.append(("HRV", "\(Int(hrv.value.rounded()))ms"))
+            }
+            if let rhr = summary.signals[.rhr] {
+                bChips.append(("RHR", "\(Int(rhr.value.rounded()))"))
+            }
+            if let resp = summary.signals[.respRate] {
+                bChips.append(("Resp", String(format: "%.1f", resp.value)))
+            }
+            if !bChips.isEmpty {
+                events.append(TimelineEvent(
+                    id: "baseline-\(dayKey)",
+                    sortTimestamp: wakeTs + 60,
+                    timeLabel: sleep.wakeTimeLabel ?? "07:00",
+                    kind: .baseline,
+                    title: "Morning Baseline",
+                    detail: summary.brief,
+                    chips: bChips,
+                    sleepBar: nil,
+                    deletableQuestion: nil
+                ))
+            }
+        }
+
+        // 3. Workouts falling on this local calendar day.
+        let dayWorkouts = workouts.filter { row in
+            Repository.localDayKey(Date(timeIntervalSince1970: TimeInterval(row.startTs))) == dayKey
+        }
+        let effortFactor = UnitPrefs.currentEffortDisplayFactor()
+        for w in dayWorkouts {
+            let startDate = Date(timeIntervalSince1970: TimeInterval(w.startTs))
+            let durMin = (w.durationS ?? Double(max(0, w.endTs - w.startTs))) / 60.0
+            let title = "\(w.sport.capitalized) · \(EditorialMath.formatDuration(minutes: durMin))"
+            var parts: [String] = []
+            if let avg = w.avgHr { parts.append("Avg HR \(avg) bpm") }
+            if let max = w.maxHr { parts.append("peak \(max)") }
+            if let s = w.strain { parts.append(String(format: "+%.1f strain", s * effortFactor)) }
+            if let notes = w.notes, !notes.isEmpty { parts.append(notes) }
+
+            events.append(TimelineEvent(
+                id: "workout-\(w.startTs)-\(w.sport)",
+                sortTimestamp: w.startTs,
+                timeLabel: Self.timeFormatter.string(from: startDate),
+                kind: .workout,
+                title: title,
+                detail: parts.isEmpty ? nil : parts.joined(separator: " · "),
+                chips: [],
+                sleepBar: nil,
+                deletableQuestion: nil
+            ))
+        }
+
+        // 4. Native & imported journal answers / notes for this day.
+        let dayJournal = journalEntries.filter { $0.day == dayKey && $0.answeredYes }
+        for (idx, entry) in dayJournal.enumerated() {
+            let sortTs = dayStartTs + 20 * 3600 + idx
+            let noteText: String?
+            if let n = entry.notes, !n.isEmpty {
+                noteText = n
+            } else if let num = entry.numericValue {
+                noteText = String(format: "%.1f logged", num)
+            } else {
+                noteText = "Logged to NOOP journal"
+            }
+
+            events.append(TimelineEvent(
+                id: "journal-\(dayKey)-\(entry.question)",
+                sortTimestamp: sortTs,
+                timeLabel: "Log",
+                kind: .journal,
+                title: entry.question,
+                detail: noteText,
+                chips: [],
+                sleepBar: nil,
+                deletableQuestion: entry.question
+            ))
+        }
+
+        return events.sorted { $0.sortTimestamp < $1.sortTimestamp }
+    }
+
+    // MARK: - Journal mutations (native noop-journal namespace)
+
+    func addJournalNote(_ text: String, detail: String? = nil, repo: Repository) async {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let targetDay = selectedDayKey.isEmpty ? Repository.localDayKey(Date()) : selectedDayKey
+        await repo.saveJournalAnswer(
+            day: targetDay,
+            question: trimmed,
+            answeredYes: true,
+            notes: detail
+        )
+        journalEntries = await repo.journalEntries(days: 120)
+    }
+
+    func removeJournalEntry(question: String, dayKey: String, repo: Repository) async {
+        await repo.clearJournalAnswer(day: dayKey, question: question)
+        journalEntries = await repo.journalEntries(days: 120)
+    }
+
+    // MARK: - Pure builders
+
+    private static func value(for key: SignalKey, in day: DailyMetric) -> Double? {
+        switch key {
+        case .hrv: return day.avgHrv
+        case .rhr: return day.restingHr.map(Double.init)
+        case .sleepDuration: return day.totalSleepMin.map { $0 / 60.0 }
+        case .respRate: return day.respRateBpm
+        case .skinTemp: return day.skinTempDevC
+        case .strain:
+            guard let raw = day.strain else { return nil }
+            return raw * UnitPrefs.currentEffortDisplayFactor()
+        }
+    }
+
+    private static func buildDaySummary(
+        at index: Int,
+        days: [DailyMetric],
+        sleepsByDay: [String: [CachedSleepSession]]
+    ) -> DaySummary {
+        let d = days[index]
+        let prior14 = index > 0 ? Array(days[0..<index].suffix(14)) : []
+        let prior7 = index > 0 ? Array(days[0..<index].suffix(7)) : []
+
+        let date = dayParser.date(from: d.day) ?? Date()
+        let dayOfYear = Calendar.current.ordinality(of: .day, in: .year, for: date)
+
+        let recoveryPct = d.recovery.map { Int($0.rounded()) }
+        let recAvg7 = EditorialMath.mean(prior7.compactMap(\.recovery))
+        let recDelta7d: Int? = {
+            guard let rec = recoveryPct, let avg = recAvg7 else { return nil }
+            return rec - Int(avg.rounded())
+        }()
+
+        let hrvAvg = EditorialMath.mean(prior14.compactMap(\.avgHrv))
+        let hrvDelta = (d.avgHrv != nil && hrvAvg != nil) ? (d.avgHrv! - hrvAvg!) : nil
+
+        let rhrAvg = EditorialMath.mean(prior14.compactMap { $0.restingHr.map(Double.init) })
+        let rhrDelta = (d.restingHr != nil && rhrAvg != nil) ? (Double(d.restingHr!) - rhrAvg!) : nil
+
+        let respAvg = EditorialMath.mean(prior14.compactMap(\.respRateBpm))
+        let respDelta = (d.respRateBpm != nil && respAvg != nil) ? (d.respRateBpm! - respAvg!) : nil
+
+        let factor = UnitPrefs.currentEffortDisplayFactor()
+        let scaleMax = factor < 0.5 ? "21" : "100"
+        let strainDisplay = d.strain.map { $0 * factor }
+
+        var signals: [SignalKey: SignalReading] = [:]
+        if let hrv = d.avgHrv {
+            signals[.hrv] = SignalReading(
+                key: .hrv,
+                value: hrv,
+                formattedValue: "\(Int(hrv.rounded()))",
+                deltaText: hrvDelta.map { EditorialMath.formatSignedDelta($0, unit: "vs avg") },
+                isFavorable: hrvDelta.map { abs($0) < 1 ? true : $0 > 0 }
+            )
+        }
+        if let rhr = d.restingHr {
+            signals[.rhr] = SignalReading(
+                key: .rhr,
+                value: Double(rhr),
+                formattedValue: "\(rhr)",
+                deltaText: rhrDelta.map { EditorialMath.formatSignedDelta($0, unit: "vs avg") },
+                isFavorable: rhrDelta.map { abs($0) < 0.8 ? true : $0 < 0 }
+            )
+        }
+        if let resp = d.respRateBpm {
+            signals[.respRate] = SignalReading(
+                key: .respRate,
+                value: resp,
+                formattedValue: String(format: "%.1f", resp),
+                deltaText: respDelta.map { EditorialMath.formatSignedDelta($0, unit: "", decimals: 1) } ?? "Baseline",
+                isFavorable: nil
+            )
+        }
+        if let strain = strainDisplay {
+            signals[.strain] = SignalReading(
+                key: .strain,
+                value: strain,
+                formattedValue: String(format: "%.1f", strain),
+                deltaText: "of \(scaleMax)",
+                isFavorable: nil
+            )
+        }
+        if let sleepMin = d.totalSleepMin {
+            signals[.sleepDuration] = SignalReading(
+                key: .sleepDuration,
+                value: sleepMin / 60.0,
+                formattedValue: EditorialMath.formatDuration(minutes: sleepMin),
+                deltaText: d.efficiency.map { "\(Int(($0 * 100).rounded()))% eff" },
+                isFavorable: nil
+            )
+        }
+
+        let sleep = buildSleepBreakdown(day: d, sessions: sleepsByDay[d.day] ?? [])
+        let copy = EditorialMath.verdict(
+            recoveryPct: recoveryPct,
+            hrvDelta: hrvDelta,
+            sleepMinutes: d.totalSleepMin
+        )
+
+        return DaySummary(
+            dayKey: d.day,
+            indexNumber: dayOfYear,
+            shortDateLabel: shortDateFormatter.string(from: date),
+            upperDateLabel: upperDateFormatter.string(from: date).uppercased(),
+            weekdayLabel: weekdayFormatter.string(from: date),
+            recoveryPct: recoveryPct,
+            recoveryDelta7d: recDelta7d,
+            verdictLead: copy.lead,
+            verdictEmphasis: copy.emphasis,
+            brief: copy.brief,
+            strainDisplay: strainDisplay,
+            strainScaleMax: scaleMax,
+            sleep: sleep,
+            signals: signals
+        )
+    }
+
+    private static func buildSleepBreakdown(
+        day: DailyMetric,
+        sessions: [CachedSleepSession]
+    ) -> SleepBreakdown? {
+        guard let total = day.totalSleepMin, total > 0 else { return nil }
+        let deep = day.deepMin ?? 0
+        let light = day.lightMin ?? 0
+        let rem = day.remMin ?? 0
+        let effPct = day.efficiency.map { Int(($0 * 100).rounded()) }
+
+        // Prefer the longest sleep block on this day for onset/wake timestamps and hypnogram slices.
+        let primary = sessions.max { ($0.endTs - $0.effectiveStartTs) < ($1.endTs - $1.effectiveStartTs) }
+        let wakeFromSession: Double? = primary.map {
+            let spanMin = Double(max(0, $0.endTs - $0.effectiveStartTs)) / 60.0
+            return max(0, spanMin - total)
+        }
+        let wake = wakeFromSession ?? max(0, (effPct.map { total * (100 - Double($0)) / max(1, Double($0)) }) ?? 0)
+
+        let onsetLabel = primary.map { timeFormatter.string(from: Date(timeIntervalSince1970: TimeInterval($0.effectiveStartTs))) }
+        let wakeLabel = primary.map { timeFormatter.string(from: Date(timeIntervalSince1970: TimeInterval($0.endTs))) }
+
+        // Build clean summary slices: real decoded hypnogram segments when dense & sane, else proportional block summary.
+        let decoded = AnalyticsEngine.decodeStages(primary?.stagesJSON)
+        let slices: [StageSlice]
+        if !decoded.isEmpty {
+            let totalSpan = Double(max(1, decoded.reduce(0) { $0 + max(0, $1.end - $1.start) }))
+            slices = decoded.enumerated().compactMap { idx, seg in
+                let dur = Double(max(0, seg.end - seg.start))
+                guard dur > 0 else { return nil }
+                let stage: StageSlice.Stage
+                switch seg.stage {
+                case "deep": stage = .deep
+                case "rem": stage = .rem
+                case "wake": stage = .wake
+                default: stage = .light
+                }
+                return StageSlice(id: idx, stage: stage, fraction: dur / totalSpan)
+            }
+        } else {
+            let sum = max(1, deep + light + rem + wake)
+            slices = [
+                StageSlice(id: 0, stage: .wake, fraction: (wake * 0.55) / sum),
+                StageSlice(id: 1, stage: .deep, fraction: deep / sum),
+                StageSlice(id: 2, stage: .light, fraction: light / sum),
+                StageSlice(id: 3, stage: .rem, fraction: rem / sum),
+                StageSlice(id: 4, stage: .wake, fraction: (wake * 0.45) / sum)
+            ].filter { $0.fraction > 0.005 }
+        }
+
+        return SleepBreakdown(
+            totalMinutes: total,
+            efficiencyPct: effPct,
+            deepMinutes: deep,
+            lightMinutes: light,
+            remMinutes: rem,
+            wakeMinutes: wake,
+            onsetTimeLabel: onsetLabel,
+            wakeTimeLabel: wakeLabel,
+            timelineSlices: slices
+        )
+    }
+
+    private static func groupSleepsByDay(_ sessions: [CachedSleepSession]) -> [String: [CachedSleepSession]] {
+        Dictionary(grouping: sessions) { session in
+            Repository.localDayKey(Date(timeIntervalSince1970: TimeInterval(session.endTs)))
+        }
+    }
+
+    private static func startOfDayTs(_ dayKey: String) -> Int? {
+        dayParser.date(from: dayKey).map { Int($0.timeIntervalSince1970) }
+    }
+}
+#endif
