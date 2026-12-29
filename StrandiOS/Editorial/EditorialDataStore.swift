@@ -213,6 +213,145 @@ final class EditorialDataStore: ObservableObject {
         Array(summaries.suffix(14).reversed())
     }
 
+    func dailyPlan(forDayKey dayKey: String) -> EditorialDailyPlan? {
+        guard let summary = summaries.first(where: { $0.dayKey == dayKey }) else { return nil }
+        let debt = sleepDebt(forDayKey: dayKey)
+        let night = sleepNights.first(where: { $0.dayKey == dayKey })
+        let recovery = summary.recoveryPct.map(Double.init)
+
+        var status = "Steady"
+        var headline = "Keep today in balance"
+        var emphasis = "Balanced"
+        var strainCeiling: String?
+        if let recovery {
+            if recovery < 55 {
+                status = "Protect"
+                headline = "Protect your recovery"
+                emphasis = "Light"
+            } else if recovery < 70 {
+                status = "Moderate"
+                headline = "Build steadily"
+                emphasis = "Moderate"
+            } else if recovery >= 85 {
+                status = "Ready"
+                headline = "Train to the plan"
+                emphasis = "Normal"
+            }
+        }
+
+        if (debt?.isInDebt ?? false) {
+            status = "Protect"
+            headline = "Protect your recovery"
+            emphasis = "Light"
+        }
+
+        let sleepTarget = night?.needMin ?? debt?.needMin
+        let strainScale = summary.strainScaleMax
+        if let recovery, let scale = Double(strainScale) {
+            let fraction: Double
+            if recovery < 55 { fraction = 0.55 }
+            else if recovery < 70 { fraction = 0.65 }
+            else if recovery < 85 { fraction = 0.80 }
+            else { fraction = 1.0 }
+            if debt?.isInDebt == true { strainCeiling = String(format: "%.1f", scale * min(fraction, 0.65)) }
+            else { strainCeiling = String(format: "%.1f", scale * fraction) }
+        }
+
+        let bedtimeLabel: String? = {
+            guard let night, !night.naps.isEmpty || night.onsetTs > 0, let wakeTs = Optional(night.wakeTs),
+                  sleepTarget != nil else { return nil }
+            let targetWake = Date(timeIntervalSince1970: TimeInterval(wakeTs))
+            let bedtime = targetWake.addingTimeInterval(-TimeInterval((sleepTarget ?? 0) * 60))
+            return EditorialSleepFormat.timeFormatter.string(from: bedtime)
+        }()
+
+        var reasons: [String] = []
+        if let debt, debt.isInDebt, debt.needMin > 0 {
+            reasons.append("sleep debt is \(debt.headline)")
+        }
+        if let recovery {
+            reasons.append("recovery is \(Int(recovery.rounded()))")
+        }
+        if let baseline = baselines(window: .d14).first(where: { $0.key == .respRate }),
+           let z = Double(baseline.zScoreLabel.filter("0123456789.-".contains)) {
+            if z >= 0.5 { reasons.append("respiratory rate is above your recent median") }
+        }
+
+        let reason = reasons.isEmpty
+            ? "Based on your available sleep and recovery signals"
+            : "Based on " + reasons.joined(separator: " and ")
+        return EditorialDailyPlan(
+            status: status,
+            headline: headline,
+            emphasis: emphasis,
+            sleepTargetMinutes: sleepTarget,
+            strainCeiling: strainCeiling,
+            bedtimeLabel: bedtimeLabel,
+            reason: reason
+        )
+    }
+
+    func strongestBehaviorInsight() -> EditorialBehaviorInsight? {
+        if isDemoMode {
+            return EditorialBehaviorInsight(
+                behavior: "Late meals",
+                outcome: "Sleep",
+                deltaText: "−31m",
+                sampleText: "12 nights with · 18 nights without",
+                timingText: "next morning",
+                confidenceText: "Building evidence",
+                sentence: "Eating close to bedtime appears associated with shorter sleep the next morning."
+            )
+        }
+
+        let entries = journalEntries
+        guard !entries.isEmpty, !rawDays.isEmpty else { return nil }
+
+        var behaviors: [String: Set<String>] = [:]
+        var controls: [String: Set<String>] = [:]
+        for entry in entries {
+            if entry.answeredYes {
+                behaviors[entry.question, default: []].insert(entry.day)
+            } else {
+                controls[entry.question, default: []].insert(entry.day)
+            }
+        }
+
+        let recoveryByDay = Dictionary(
+            uniqueKeysWithValues: rawDays.compactMap { day in
+                day.recovery.map { (day.day, $0) }
+            }
+        )
+        let ranked = EffectRanker.rank(
+            behaviors: behaviors,
+            controls: controls,
+            outcomeByDay: recoveryByDay,
+            outcome: "Charge"
+        )
+        guard let effect = ranked.first(where: { $0.effect.significant })
+                ?? ranked.first(where: { $0.confidence == .building }),
+              effect.effect.nWith >= 5 || effect.effect.nWithout >= 5 else { return nil }
+
+        let delta = effect.effect.delta
+        let arrow = delta > 0 ? "+" : ""
+        let deltaText = "\(arrow)\(Int(delta.rounded()))"
+        let confidenceText: String
+        switch effect.confidence {
+        case .solid: confidenceText = "Solid evidence"
+        case .building: confidenceText = "Building evidence"
+        case .calibrating: confidenceText = "Small evidence"
+        }
+        return EditorialBehaviorInsight(
+            behavior: effect.behavior,
+            outcome: effect.outcome,
+            deltaText: "\(deltaText)%",
+            sampleText: "\(effect.effect.nWith) with · \(effect.effect.nWithout) without",
+            timingText: effect.leadLagText,
+            confidenceText: confidenceText,
+            sentence: effect.sentence()
+        )
+    }
+
     // MARK: - Rolling personal baselines & trend series
 
     func baselines(window: EditorialWindow = .d14) -> [PersonalBaseline] {

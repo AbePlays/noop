@@ -57,7 +57,7 @@ The fifth tab reads one night at a time from the same repository snapshot the cl
 
 - **Stepping** — the masthead's hairline `‹ ›` buttons walk every night in `SleepModel.navDays` order; Today's sleep section and Log's sleep rows open the Sleep tab on that day's night.
 - **Honest gaps** — imported totals-only nights show the stage bar plus a dashed "Timeline unavailable for this night" box instead of a fabricated hypnogram; stage-less days show "No stage data for this night" and dashes in the ledger. Missing vitals show `—` and "Not in import" / "No reading".
-- **Demo mode** — with Dummy Mode on, the newest three nights reproduce the good, short, and imported states; older nights fill the 14-night debt ledger and 30-day trend.
+- **Demo mode** — with Dummy Mode on, the newest three nights reproduce the good, short, and imported states; older nights fill the 14-night debt ledger and 30-day trend. Today also shows a representative daily plan and building-pattern insight.
 
 The **only** upstream file modified is `StrandiOS/App/StrandiOSApp.swift` (`@AppStorage("noop.editorialUIEnabled")`).
 - Tap **`⋯` → Switch to Classic NOOP UI** to jump back to upstream's UI at any time.

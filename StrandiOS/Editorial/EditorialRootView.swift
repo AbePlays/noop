@@ -90,6 +90,8 @@ struct EditorialRootView: View {
                     summary: store.currentSummary,
                     baselines: store.baselines(window: .d14),
                     sleepDebt: store.sleepDebt(forDayKey: store.selectedDayKey),
+                    dailyPlan: store.dailyPlan(forDayKey: store.selectedDayKey),
+                    behaviorInsight: store.strongestBehaviorInsight(),
                     eventCount: store.timelineEvents(for: store.selectedDayKey).count,
                     canStepBack: store.canStepBackward,
                     canStepForward: store.canStepForward,

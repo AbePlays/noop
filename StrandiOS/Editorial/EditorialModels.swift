@@ -218,6 +218,29 @@ struct PersonalBaseline: Identifiable, Equatable, Sendable {
     var axisMaxLabel: String { EditorialMath.formatAxisTick(axisMax, key: key) }
 }
 
+/// A conservative, explainable daily plan derived only from current sleep need, recovery,
+/// sleep debt, and recent respiratory/resting-heart-rate drift.
+struct EditorialDailyPlan: Equatable, Sendable {
+    let status: String
+    let headline: String
+    let emphasis: String
+    let sleepTargetMinutes: Double?
+    let strainCeiling: String?
+    let bedtimeLabel: String?
+    let reason: String
+}
+
+/// One honest n-of-1 behavior association for the editorial Today/Insights surfaces.
+struct EditorialBehaviorInsight: Equatable, Sendable {
+    let behavior: String
+    let outcome: String
+    let deltaText: String
+    let sampleText: String
+    let timingText: String
+    let confidenceText: String
+    let sentence: String
+}
+
 /// Entity 4: Unified chronological item for the Log tab.
 struct TimelineEvent: Identifiable, Equatable, Sendable {
     enum Kind: String, Sendable {

@@ -16,7 +16,13 @@ struct LogTimelineView: View {
     @State private var draftNote = ""
     @FocusState private var inputFocused: Bool
 
-    private let quickTags = ["Caffeine (late)", "Workout logged", "Sauna", "Late meal", "Felt sharp"]
+    private let quickTags = [
+        "Did you have caffeine late in the day?",
+        "Did you drink any alcohol?",
+        "Did you eat close to bedtime?",
+        "Did you feel stressed?",
+        "Did you use a sauna?"
+    ]
 
     var body: some View {
         VStack(spacing: 0) {

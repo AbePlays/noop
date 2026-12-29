@@ -10,6 +10,8 @@ struct TodayEditorialView: View {
     let summary: DaySummary?
     let baselines: [PersonalBaseline]
     let sleepDebt: EditorialSleepDebtSummary?
+    let dailyPlan: EditorialDailyPlan?
+    let behaviorInsight: EditorialBehaviorInsight?
     let eventCount: Int
     let canStepBack: Bool
     let canStepForward: Bool
@@ -30,6 +32,11 @@ struct TodayEditorialView: View {
                     EditorialRule()
                     sleepSection(summary)
                     EditorialRule()
+                    if let dailyPlan { dailyPlanSection(dailyPlan) }
+                    if let behaviorInsight {
+                        behaviorInsightSection(behaviorInsight)
+                        EditorialRule()
+                    }
                     footerRow(summary)
                 } else {
                     emptyState
@@ -360,6 +367,102 @@ struct TodayEditorialView: View {
                     .font(EditorialType.caption)
                     .foregroundStyle(palette.mutedInk)
             }
+        }
+        .padding(.horizontal, EditorialLayout.horizontalInset)
+        .padding(.vertical, 16)
+    }
+
+    private func dailyPlanSection(_ plan: EditorialDailyPlan) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                EditorialKicker(text: "Daily plan")
+                Spacer()
+                EditorialKicker(text: plan.status, color: palette.sage)
+            }
+
+            HStack(alignment: .firstTextBaseline) {
+                Text(plan.headline)
+                    .font(.system(size: 20, weight: .semibold, design: .serif))
+                    .foregroundStyle(palette.ink)
+                Spacer()
+                Text(plan.emphasis)
+                    .font(EditorialType.verdict.italic())
+                    .foregroundStyle(palette.sage)
+            }
+
+            HStack(spacing: 8) {
+                planCell(
+                    label: "Sleep target",
+                    value: plan.sleepTargetMinutes.map(EditorialSleepFormat.hoursMinutes) ?? "Set in Sleep"
+                )
+                planCell(label: "Strain ceiling", value: plan.strainCeiling ?? "No limit")
+                planCell(label: "Bedtime", value: plan.bedtimeLabel ?? "Use usual")
+            }
+
+            Text(plan.reason)
+                .font(EditorialType.caption)
+                .foregroundStyle(palette.mutedInk)
+                .lineSpacing(2.5)
+        }
+        .padding(.horizontal, EditorialLayout.horizontalInset)
+        .padding(.vertical, 16)
+    }
+
+    private func planCell(label: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            EditorialKicker(text: label)
+            Text(value)
+                .font(EditorialType.micro)
+                .monospacedDigit()
+                .foregroundStyle(palette.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(8)
+        .background(palette.paper)
+        .overlay {
+            Rectangle().stroke(palette.rule, lineWidth: 1)
+        }
+    }
+
+    private func behaviorInsightSection(_ insight: EditorialBehaviorInsight) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                EditorialKicker(text: "Building pattern")
+                Spacer()
+                EditorialKicker(text: insight.confidenceText, color: palette.amber)
+            }
+
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(insight.behavior)
+                        .font(.system(size: 18, weight: .semibold, design: .serif))
+                        .foregroundStyle(palette.ink)
+                    Text(insight.timingText)
+                        .font(EditorialType.deltaMono)
+                        .foregroundStyle(palette.mutedInk)
+                }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(insight.deltaText)
+                        .font(.system(size: 24, weight: .regular, design: .serif))
+                        .monospacedDigit()
+                        .foregroundStyle(palette.amber)
+                    Text(insight.outcome)
+                        .font(EditorialType.micro)
+                        .foregroundStyle(palette.mutedInk)
+                }
+            }
+
+            Text(insight.sentence)
+                .font(EditorialType.caption)
+                .foregroundStyle(palette.mutedInk)
+                .lineSpacing(2.5)
+            Text(insight.sampleText)
+                .font(EditorialType.deltaMono)
+                .foregroundStyle(palette.mutedInk)
+                .textCase(.uppercase)
         }
         .padding(.horizontal, EditorialLayout.horizontalInset)
         .padding(.vertical, 16)
