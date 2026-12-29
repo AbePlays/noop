@@ -595,8 +595,8 @@ enum EditorialSleepBuilder {
                 .filter { !mainGroupStarts.contains($0.startTs) }
                 .sorted { $0.effectiveStartTs < $1.effectiveStartTs }
                 .map { block in
-                    let startLabel = SleepModel.clockString(block.effectiveStartTs)
-                    let endLabel = SleepModel.clockString(block.endTs)
+                    let startLabel = Night.clockString(block.effectiveStartTs)
+                    let endLabel = Night.clockString(block.endTs)
                     let asleep = SleepView.decodedAsleepMinutes(
                         block.stagesJSON,
                         effectiveStartTs: block.effectiveStartTs
