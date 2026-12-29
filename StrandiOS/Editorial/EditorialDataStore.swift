@@ -402,18 +402,18 @@ final class EditorialDataStore: ObservableObject {
     private func napEvents(for dayKey: String) -> [TimelineEvent] {
         guard let night = sleepNights.first(where: { $0.dayKey == dayKey }) else { return [] }
         return night.naps.map { nap in
-            let durationChip = nap.asleepMin.map {
-                [("Asleep", EditorialMath.formatDuration(minutes: $0))]
-            } ?? []
+            let title = nap.asleepMin.map {
+                String(localized: "Nap · \(EditorialMath.formatDuration(minutes: $0)) asleep")
+            } ?? String(localized: "Nap")
             let date = Date(timeIntervalSince1970: TimeInterval(nap.startTs))
             return TimelineEvent(
                 id: "nap-\(dayKey)-\(nap.id)",
                 sortTimestamp: nap.startTs,
                 timeLabel: Self.timeFormatter.string(from: date),
                 kind: .nap,
-                title: String(localized: "Nap(s)"),
+                title: title,
                 detail: nap.windowLabel,
-                chips: durationChip,
+                chips: [],
                 sleepBar: nil,
                 deletableQuestion: nil
             )

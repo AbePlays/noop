@@ -108882,6 +108882,32 @@
         }
       }
     },
+    "Nap": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "Nickerchen" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Siesta" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Sieste" } },
+        "it": { "stringUnit": { "state": "translated", "value": "Pisolino" } },
+        "pt-PT": { "stringUnit": { "state": "translated", "value": "Sesta" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Дневной сон" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "小睡" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "小睡" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Drzemka" } }
+      }
+    },
+    "Nap · %@ asleep": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "Nickerchen · %@ geschlafen" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Siesta · %@ de sueño" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Sieste · %@ de sommeil" } },
+        "it": { "stringUnit": { "state": "translated", "value": "Pisolino · %@ di sonno" } },
+        "pt-PT": { "stringUnit": { "state": "translated", "value": "Sesta · %@ de sono" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Дневной сон · %@ сна" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "小睡 · %@ 睡眠" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "小睡 · %@ 睡眠" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Drzemka · %@ snu" } }
+      }
+    },
     "Nap(s)": {
       "localizations": {
         "de": {
