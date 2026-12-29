@@ -159,6 +159,10 @@ final class EditorialDataStore: ObservableObject {
         return sleepNights.first
     }
 
+    func sleepDebt(forDayKey dayKey: String) -> EditorialSleepDebtSummary? {
+        sleepNights.first { $0.dayKey == dayKey }?.debt
+    }
+
     private var selectedSleepIndex: Int? {
         guard let current = currentSleepNight else { return nil }
         return sleepNights.firstIndex(where: { $0.dayKey == current.dayKey })
@@ -474,7 +478,6 @@ final class EditorialDataStore: ObservableObject {
 
         let respAvg = EditorialMath.mean(prior14.compactMap(\.respRateBpm))
         let respDelta = (d.respRateBpm != nil && respAvg != nil) ? (d.respRateBpm! - respAvg!) : nil
-
         let factor = UnitPrefs.currentEffortDisplayFactor()
         let scaleMax = factor < 0.5 ? "21" : "100"
         let strainDisplay = d.strain.map { $0 * factor }
@@ -504,6 +507,15 @@ final class EditorialDataStore: ObservableObject {
                 value: resp,
                 formattedValue: String(format: "%.1f", resp),
                 deltaText: respDelta.map { EditorialMath.formatSignedDelta($0, unit: "", decimals: 1) } ?? "Baseline",
+                isFavorable: nil
+            )
+        }
+        if let temp = d.skinTempDevC {
+            signals[.skinTemp] = SignalReading(
+                key: .skinTemp,
+                value: temp,
+                formattedValue: String(format: "%+.1f", temp),
+                deltaText: "vs baseline",
                 isFavorable: nil
             )
         }

@@ -88,6 +88,8 @@ struct EditorialRootView: View {
             TabView(selection: $selectedTab) {
                 TodayEditorialView(
                     summary: store.currentSummary,
+                    baselines: store.baselines(window: .d14),
+                    sleepDebt: store.sleepDebt(forDayKey: store.selectedDayKey),
                     eventCount: store.timelineEvents(for: store.selectedDayKey).count,
                     canStepBack: store.canStepBackward,
                     canStepForward: store.canStepForward,

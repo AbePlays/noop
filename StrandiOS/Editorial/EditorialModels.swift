@@ -65,7 +65,7 @@ enum SignalKey: String, CaseIterable, Identifiable, Sendable {
         case .rhr: return "Resting HR"
         case .sleepDuration: return "Sleep"
         case .respRate: return "Resp Rate"
-        case .skinTemp: return "Skin Temp"
+        case .skinTemp: return "Skin Temp Δ"
         case .strain: return "Strain"
         }
     }

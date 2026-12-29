@@ -1,6 +1,7 @@
 #if os(iOS)
 import Foundation
 import StrandDesign
+import StrandAnalytics
 
 /// Deterministic sample nights for the Editorial Sleep tab's dummy-data mode.
 ///
@@ -347,14 +348,18 @@ enum EditorialSleepDemoData {
                 isCurrent: idx == take - 1
             )
         }
-        let balance = abs(values.reduce(0, +))
+        let ledgerInput: [(day: String, totalSleepMin: Double?)] = zip(keys, values).map { dayKey, delta in
+            (day: dayKey, totalSleepMin: needMin + delta)
+        }
+        let ledger = SleepDebt.ledger(series: ledgerInput, needHours: needMin / 60)
         return EditorialSleepDebtSummary(
-            headline: EditorialSleepFormat.hoursMinutes(balance),
+            headline: EditorialSleepFormat.hoursMinutes(ledger.magnitudeMin),
+            isInDebt: ledger.isDebt,
             needMin: needMin,
             averageLabel: averageLabel,
             underNeedText: underText,
             bars: bars,
-            nightCount: bars.count
+            nightCount: ledger.nightCount
         )
     }
 

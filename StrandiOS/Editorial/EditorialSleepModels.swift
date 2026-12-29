@@ -69,6 +69,7 @@ struct EditorialSleepDebtBar: Identifiable, Equatable, Sendable {
 
 struct EditorialSleepDebtSummary: Equatable, Sendable {
     let headline: String
+    let isInDebt: Bool
     let needMin: Double
     let averageLabel: String
     let underNeedText: String
@@ -565,6 +566,7 @@ enum EditorialSleepBuilder {
                 : "\(underCount) of \(ledger.nights.count) nights under need"
             let debt = EditorialSleepDebtSummary(
                 headline: EditorialSleepFormat.hoursMinutes(ledger.magnitudeMin),
+                isInDebt: ledger.isDebt,
                 needMin: needMin,
                 averageLabel: debtAvg,
                 underNeedText: underText,

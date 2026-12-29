@@ -144,6 +144,13 @@ enum EditorialDemoData {
                 deltaText: respDelta.map { EditorialMath.formatSignedDelta($0, unit: "", decimals: 1) } ?? "Baseline",
                 isFavorable: nil
             )
+            signals[.skinTemp] = SignalReading(
+                key: .skinTemp,
+                value: temp,
+                formattedValue: String(format: "%+.1f", temp),
+                deltaText: "vs baseline",
+                isFavorable: nil
+            )
             signals[.strain] = SignalReading(
                 key: .strain,
                 value: strainDisplay,
