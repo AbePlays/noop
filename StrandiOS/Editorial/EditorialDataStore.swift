@@ -15,6 +15,8 @@ final class EditorialDataStore: ObservableObject {
     @Published private(set) var selectedDayKey: String = ""
     @Published private(set) var workouts: [WorkoutRow] = []
     @Published private(set) var journalEntries: [JournalEntry] = []
+    @Published private(set) var sleepNights: [EditorialSleepNight] = []  // newest -> oldest
+    @Published private(set) var selectedSleepNightKey: String? = nil
     @Published private(set) var isLoaded = false
     @Published private(set) var isDemoMode = false
 
@@ -71,6 +73,10 @@ final class EditorialDataStore: ObservableObject {
             self.workouts = []
             self.journalEntries = []
             self.sleepsByDay = [:]
+            let demoNights = EditorialSleepDemoData.generate(summaries: dataset.summaries)
+            self.sleepNights = demoNights
+            self.selectedSleepNightKey = Self.resolveSleepSelection(existing: selectedSleepNightKey,
+                                                                    nights: demoNights)
             if selectedDayKey.isEmpty || !dataset.summaries.contains(where: { $0.dayKey == selectedDayKey }) {
                 selectedDayKey = dataset.summaries.last?.dayKey ?? Repository.localDayKey(Date())
             }
@@ -82,11 +88,25 @@ final class EditorialDataStore: ObservableObject {
         let loadedJournal = await repo.journalEntries(days: 120)
         let days = repo.days.sorted { $0.day < $1.day }
         let sleeps = repo.sleeps
+        let allSessions = await repo.allSleepSessions()
+        let habitual = await repo.habitualMidsleepSec()
+        let motions = await repo.sessionMotions(sessions: allSessions)
+        let sleepInputs = SleepModelInputs(
+            days: days,
+            sleeps: sleeps,
+            allSessions: allSessions,
+            importedSleep: repo.importedSleep,
+            habitualMidsleepSec: habitual,
+            motionByStart: motions
+        )
+        let nights = EditorialSleepBuilder.build(inputs: sleepInputs)
 
         self.rawDays = days
         self.workouts = loadedWorkouts
         self.journalEntries = loadedJournal
         self.sleepsByDay = Self.groupSleepsByDay(sleeps)
+        self.sleepNights = nights
+        self.selectedSleepNightKey = Self.resolveSleepSelection(existing: selectedSleepNightKey, nights: nights)
         self.demoRawSignals = [:]
         self.demoEventsByDay = [:]
 
@@ -127,6 +147,61 @@ final class EditorialDataStore: ObservableObject {
     var canStepForward: Bool {
         guard let idx = summaries.firstIndex(where: { $0.dayKey == selectedDayKey }) else { return false }
         return idx < summaries.count - 1
+    }
+
+    // MARK: - Sleep night selection (newest -> oldest)
+
+    var currentSleepNight: EditorialSleepNight? {
+        if let key = selectedSleepNightKey,
+           let match = sleepNights.first(where: { $0.dayKey == key }) {
+            return match
+        }
+        return sleepNights.first
+    }
+
+    private var selectedSleepIndex: Int? {
+        guard let current = currentSleepNight else { return nil }
+        return sleepNights.firstIndex(where: { $0.dayKey == current.dayKey })
+    }
+
+    /// True when a newer night exists above the current selection (`‹` in the masthead).
+    var canStepSleepNewer: Bool {
+        (selectedSleepIndex ?? 0) > 0
+    }
+
+    /// True when an older night exists below the current selection (`›` in the masthead).
+    var canStepSleepOlder: Bool {
+        guard let idx = selectedSleepIndex else { return false }
+        return idx < sleepNights.count - 1
+    }
+
+    /// Step through nights: -1 = newer, +1 = older.
+    func stepSelectedSleepNight(by offset: Int) {
+        guard let idx = selectedSleepIndex, !sleepNights.isEmpty else { return }
+        let next = max(0, min(sleepNights.count - 1, idx + offset))
+        selectedSleepNightKey = sleepNights[next].dayKey
+    }
+
+    /// Select the night for `dayKey` (used by Today's sleep section and Log's sleep event).
+    /// Falls back to the nearest night at or before the requested day, else the oldest night.
+    func selectSleepNight(forDayKey dayKey: String) {
+        guard !dayKey.isEmpty, !sleepNights.isEmpty else { return }
+        if sleepNights.contains(where: { $0.dayKey == dayKey }) {
+            selectedSleepNightKey = dayKey
+            return
+        }
+        if let match = sleepNights.first(where: { $0.dayKey <= dayKey }) {
+            selectedSleepNightKey = match.dayKey
+        } else {
+            selectedSleepNightKey = sleepNights.last?.dayKey
+        }
+    }
+
+    private static func resolveSleepSelection(existing: String?, nights: [EditorialSleepNight]) -> String? {
+        if let existing, nights.contains(where: { $0.dayKey == existing }) {
+            return existing
+        }
+        return nights.first?.dayKey
     }
 
     var currentSummary: DaySummary? {
