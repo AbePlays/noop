@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Minimal Editorial × Swiss settings sheet.
 /// Houses the dummy-data preview toggle, appearance switcher, and clean links to upstream
-/// pairing / live HR / advanced settings without cluttering the main four tabs.
+/// pairing / live HR / advanced settings without cluttering the main five tabs.
 struct EditorialSettingsView: View {
     @Environment(\.editorialPalette) private var palette
     @Environment(\.dismiss) private var dismiss
@@ -115,7 +115,7 @@ struct EditorialSettingsView: View {
                     Text("Use dummy data")
                         .font(EditorialType.rowTitle)
                         .foregroundStyle(palette.ink)
-                    Text("Preview all 4 tabs with 30 days of sample WHOOP 4.0 data.")
+                    Text("Preview all 5 tabs with 30 days of sample WHOOP 4.0 data.")
                         .font(EditorialType.caption)
                         .foregroundStyle(palette.mutedInk)
                 }

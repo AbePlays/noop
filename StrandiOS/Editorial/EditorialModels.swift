@@ -5,10 +5,11 @@ import Foundation
 // Decouples presentation from NOOP's storage structs so upstream changes to
 // WhoopStore / StrandAnalytics only ever touch EditorialDataStore.swift.
 
-/// The four top-level tabs of the Editorial iPhone app.
+/// The five top-level tabs of the Editorial iPhone app (Today · Body · Sleep · Log · Archive).
 enum EditorialTab: String, CaseIterable, Identifiable, Sendable {
     case today
     case body
+    case sleep
     case log
     case archive
 
@@ -18,6 +19,7 @@ enum EditorialTab: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .today: return "Today"
         case .body: return "Body"
+        case .sleep: return "Sleep"
         case .log: return "Log"
         case .archive: return "Archive"
         }

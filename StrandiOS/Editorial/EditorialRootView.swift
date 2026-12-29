@@ -3,8 +3,8 @@ import SwiftUI
 import StrandDesign
 
 /// Root shell for the Editorial × Swiss iPhone UI.
-/// Hosts the four tabs (Today, Body, Log, Archive), owns `EditorialDataStore`, and routes
-/// utility actions (Devices, Live HR, Settings, Classic NOOP UI) into upstream sheets so
+/// Hosts the five native tabs (Today, Body, Sleep, Log, Archive), owns `EditorialDataStore`, and
+/// routes utility actions (Devices, Live HR, Settings, Classic NOOP UI) into upstream sheets so
 /// zero pairing, firmware, or settings logic is duplicated.
 struct EditorialRootView: View {
     @EnvironmentObject private var model: AppModel
@@ -98,6 +98,10 @@ struct EditorialRootView: View {
                     },
                     onOpenLog: { selectedTab = .log },
                     onOpenArchive: { selectedTab = .archive },
+                    onOpenSleep: {
+                        store.selectSleepNight(forDayKey: store.selectedDayKey)
+                        selectedTab = .sleep
+                    },
                     onRefresh: refreshAll
                 )
                 .tabItem { Label("Today", systemImage: "square.grid.2x2") }
@@ -112,6 +116,17 @@ struct EditorialRootView: View {
                 .tabItem { Label("Body", systemImage: "slider.horizontal.3") }
                 .tag(EditorialTab.body)
 
+                EditorialSleepView(
+                    nights: store.sleepNights,
+                    night: store.currentSleepNight,
+                    canStepNewer: store.canStepSleepNewer,
+                    canStepOlder: store.canStepSleepOlder,
+                    onStep: { store.stepSelectedSleepNight(by: $0) },
+                    onRefresh: refreshAll
+                )
+                .tabItem { Label("Sleep", systemImage: "moon") }
+                .tag(EditorialTab.sleep)
+
                 LogTimelineView(
                     summary: store.currentSummary,
                     events: store.timelineEvents(for: store.selectedDayKey),
@@ -120,6 +135,10 @@ struct EditorialRootView: View {
                     },
                     onDeleteJournal: { question in
                         await store.removeJournalEntry(question: question, dayKey: store.selectedDayKey, repo: repo)
+                    },
+                    onOpenSleep: { dayKey in
+                        store.selectSleepNight(forDayKey: dayKey)
+                        selectedTab = .sleep
                     },
                     onRefresh: refreshAll
                 )

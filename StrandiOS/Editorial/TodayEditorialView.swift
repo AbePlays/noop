@@ -14,6 +14,7 @@ struct TodayEditorialView: View {
     let onJumpToBand: (SignalKey) -> Void
     let onOpenLog: () -> Void
     let onOpenArchive: () -> Void
+    let onOpenSleep: () -> Void
     let onRefresh: () async -> Void
 
     var body: some View {
@@ -202,42 +203,52 @@ struct TodayEditorialView: View {
     }
 
     private func sleepSection(_ s: DaySummary) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(s.sleep.map { "Sleep · \($0.totalLabel)" } ?? "Sleep")
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(palette.ink)
-                Spacer()
-                if let sleep = s.sleep {
-                    let metaParts = [sleep.summaryRangeLabel, sleep.efficiencyPct.map { "\($0)%" }].compactMap { $0 }
-                    if !metaParts.isEmpty {
-                        Text(metaParts.joined(separator: " · "))
-                            .font(EditorialType.micro)
-                            .monospacedDigit()
-                            .foregroundStyle(palette.mutedInk)
+        Button(action: onOpenSleep) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(s.sleep.map { "Sleep · \($0.totalLabel)" } ?? "Sleep")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(palette.ink)
+                    Spacer()
+                    HStack(alignment: .center, spacing: 6) {
+                        if let sleep = s.sleep {
+                            let metaParts = [sleep.summaryRangeLabel, sleep.efficiencyPct.map { "\($0)%" }].compactMap { $0 }
+                            if !metaParts.isEmpty {
+                                Text(metaParts.joined(separator: " · "))
+                                    .font(EditorialType.micro)
+                                    .monospacedDigit()
+                                    .foregroundStyle(palette.mutedInk)
+                            }
+                        }
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(palette.mutedInk.opacity(0.55))
                     }
                 }
-            }
 
-            if let sleep = s.sleep {
-                EditorialStageBar(slices: sleep.timelineSlices, height: 11)
+                if let sleep = s.sleep {
+                    EditorialStageBar(slices: sleep.timelineSlices, height: 11)
 
-                HStack(spacing: 12) {
-                    stageLegendItem("Deep \(sleep.deepLabel)", color: palette.sage)
-                    stageLegendItem("Core \(sleep.lightLabel)", color: palette.sageSoft)
-                    stageLegendItem("REM \(sleep.remLabel)", color: palette.amber)
-                    Spacer(minLength: 0)
-                    stageLegendItem("Awake \(sleep.wakeLabel)", color: palette.track)
+                    HStack(spacing: 12) {
+                        stageLegendItem("Deep \(sleep.deepLabel)", color: palette.sage)
+                        stageLegendItem("Core \(sleep.lightLabel)", color: palette.sageSoft)
+                        stageLegendItem("REM \(sleep.remLabel)", color: palette.amber)
+                        Spacer(minLength: 0)
+                        stageLegendItem("Awake \(sleep.wakeLabel)", color: palette.track)
+                    }
+                } else {
+                    Text("No sleep session recorded for this day yet.")
+                        .font(EditorialType.caption)
+                        .foregroundStyle(palette.mutedInk)
                 }
-            } else {
-                Text("No sleep session recorded for this day yet.")
-                    .font(EditorialType.caption)
-                    .foregroundStyle(palette.mutedInk)
             }
+            .padding(.horizontal, EditorialLayout.horizontalInset)
+            .padding(.vertical, 16)
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, EditorialLayout.horizontalInset)
-        .padding(.vertical, 16)
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens the Sleep tab for this night")
     }
 
     private func stageLegendItem(_ text: String, color: Color) -> some View {

@@ -10,6 +10,7 @@ struct LogTimelineView: View {
     let events: [TimelineEvent]
     let onAddNote: (String) async -> Void
     let onDeleteJournal: (String) async -> Void
+    let onOpenSleep: (String) -> Void
     let onRefresh: () async -> Void
 
     @State private var draftNote = ""
@@ -73,6 +74,22 @@ struct LogTimelineView: View {
     }
 
     private func eventRow(_ event: TimelineEvent, isLast: Bool) -> some View {
+        Group {
+            if event.kind == .sleep {
+                Button {
+                    onOpenSleep(summary?.dayKey ?? "")
+                } label: {
+                    eventRowContent(event, isLast: isLast)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens the Sleep tab for this night")
+            } else {
+                eventRowContent(event, isLast: isLast)
+            }
+        }
+    }
+
+    private func eventRowContent(_ event: TimelineEvent, isLast: Bool) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Text(event.timeLabel)
                 .font(EditorialType.micro)
@@ -102,6 +119,12 @@ struct LogTimelineView: View {
                         .font(EditorialType.rowTitle)
                         .foregroundStyle(palette.ink)
                     Spacer()
+                    if event.kind == .sleep {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(palette.mutedInk.opacity(0.55))
+                            .accessibilityHidden(true)
+                    }
                     if let q = event.deletableQuestion {
                         Button {
                             Task { await onDeleteJournal(q) }
@@ -146,6 +169,7 @@ struct LogTimelineView: View {
             }
             .padding(.bottom, isLast ? 4 : 20)
         }
+        .contentShape(Rectangle())
     }
 
     private var composer: some View {

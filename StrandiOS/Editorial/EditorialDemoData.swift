@@ -1,7 +1,7 @@
 #if os(iOS)
 import Foundation
 
-/// Deterministic 30-day sample dataset for previewing all four Editorial × Swiss tabs
+/// Deterministic 30-day sample dataset for previewing all five Editorial × Swiss tabs
 /// without pairing a WHOOP strap or touching SQLite.
 ///
 /// Always stays in memory: journal additions/deletions while dummy mode is ON mutate
