@@ -167,7 +167,7 @@ struct EditorialSleepNight: Identifiable, Equatable, Sendable {
     let onsetLabel: String
     let wakeLabel: String
     let asleepMin: Double
-    let napMin: Double
+    let naps: [EditorialSleepNap]
     let inBedMin: Double
     let needMin: Double
     let efficiencyPct: Int?
@@ -182,6 +182,17 @@ struct EditorialSleepNight: Identifiable, Equatable, Sendable {
     let vitals: [EditorialSleepVital]
     let debt: EditorialSleepDebtSummary
     let trend: EditorialSleepTrend
+
+    var napMin: Double? {
+        guard !naps.isEmpty, naps.allSatisfy({ $0.asleepMin != nil }) else { return nil }
+        return naps.compactMap(\.asleepMin).reduce(0, +)
+    }
+}
+
+struct EditorialSleepNap: Identifiable, Equatable, Sendable {
+    let id: String
+    let windowLabel: String
+    let asleepMin: Double?
 }
 
 // MARK: - Formatting helpers
@@ -578,6 +589,23 @@ enum EditorialSleepBuilder {
             let onsetTs = night.session.effectiveStartTs
             let wakeTs = night.session.endTs
             let upper = EditorialSleepFormat.upperDateLabel(for: dayKey)
+            let mainGroupStarts = night.mainGroupStarts
+            let naps = night.sourceBlocks
+                .filter { !mainGroupStarts.contains($0.startTs) }
+                .sorted { $0.effectiveStartTs < $1.effectiveStartTs }
+                .map { block in
+                    let startLabel = SleepModel.clockString(block.effectiveStartTs)
+                    let endLabel = SleepModel.clockString(block.endTs)
+                    let asleep = SleepView.decodedAsleepMinutes(
+                        block.stagesJSON,
+                        effectiveStartTs: block.effectiveStartTs
+                    )
+                    return EditorialSleepNap(
+                        id: String(block.startTs),
+                        windowLabel: "\(startLabel)–\(endLabel)",
+                        asleepMin: asleep > 0 ? asleep : nil
+                    )
+                }
 
             let built = EditorialSleepNight(
                 dayKey: dayKey,
@@ -587,7 +615,7 @@ enum EditorialSleepBuilder {
                 onsetLabel: night.onsetText,
                 wakeLabel: night.wakeText,
                 asleepMin: asleepMin,
-                napMin: napByDay[dayKey] ?? 0,
+                naps: naps,
                 inBedMin: inBedMin,
                 needMin: needMin,
                 efficiencyPct: efficiencyPct,

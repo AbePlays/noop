@@ -33,7 +33,7 @@ struct EditorialSleepView: View {
             VStack(alignment: .leading, spacing: 0) {
                 if let night {
                     masthead(night)
-                    if night.napMin > 0 {
+                    if !night.naps.isEmpty {
                         EditorialRule()
                         sleepSplitSection(night)
                     }
@@ -273,18 +273,49 @@ struct EditorialSleepView: View {
     }
 
     private func sleepSplitSection(_ n: EditorialSleepNight) -> some View {
-        HStack(spacing: 8) {
-            sleepSplitCell("Main sleep", value: n.hasStages ? EditorialSleepFormat.hoursMinutes(n.asleepMin) : "—")
-            sleepSplitCell("Nap(s)", value: EditorialSleepFormat.hoursMinutes(n.napMin))
-            sleepSplitCell(
-                "Total",
-                value: n.hasStages ? EditorialSleepFormat.hoursMinutes(n.asleepMin + n.napMin) : "—"
-            )
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                sleepSplitCell("Main sleep", value: n.hasStages ? EditorialSleepFormat.hoursMinutes(n.asleepMin) : "—")
+                sleepSplitCell("Nap(s)", value: n.napMin.map(EditorialSleepFormat.hoursMinutes) ?? "—")
+                sleepSplitCell(
+                    "Total",
+                    value: n.hasStages
+                        ? n.napMin.map { EditorialSleepFormat.hoursMinutes(n.asleepMin + $0) } ?? "—"
+                        : "—"
+                )
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .padding(.bottom, 8)
+
+            ForEach(Array(n.naps.enumerated()), id: \.element.id) { index, nap in
+                if index > 0 {
+                    EditorialRule()
+                }
+                napRow(nap)
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
         .padding(.horizontal, EditorialLayout.horizontalInset)
         .padding(.vertical, 13)
+    }
+
+    private func napRow(_ nap: EditorialSleepNap) -> some View {
+        HStack(spacing: 8) {
+            Text(nap.windowLabel)
+                .font(EditorialType.sleepBody)
+                .foregroundStyle(palette.ink)
+            Spacer(minLength: 8)
+            Text(nap.asleepMin.map(EditorialSleepFormat.hoursMinutes) ?? "—")
+                .font(EditorialType.sleepVitalValue)
+                .monospacedDigit()
+                .foregroundStyle(palette.ink)
+        }
+        .padding(.vertical, 8)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Nap(s)")
+        .accessibilityValue(
+            "\(nap.windowLabel), \(nap.asleepMin.map(EditorialSleepFormat.hoursMinutes) ?? "—")"
+        )
     }
 
     private func sleepSplitCell(_ label: LocalizedStringKey, value: String) -> some View {
