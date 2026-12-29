@@ -292,30 +292,39 @@ struct EditorialSleepView: View {
                 if index > 0 {
                     EditorialRule()
                 }
-                napRow(nap)
+                napRow(nap, index: index)
             }
         }
         .padding(.horizontal, EditorialLayout.horizontalInset)
         .padding(.vertical, 13)
     }
 
-    private func napRow(_ nap: EditorialSleepNap) -> some View {
-        HStack(spacing: 8) {
+    private func napRow(_ nap: EditorialSleepNap, index: Int) -> some View {
+        let duration = nap.asleepMin.map(EditorialSleepFormat.hoursMinutes) ?? "—"
+        let napLabel = "\(String(localized: "Nap")) \(index + 1)"
+
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                EditorialKicker(text: napLabel, color: palette.amber)
+                Spacer(minLength: 8)
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(duration)
+                        .font(EditorialType.sleepVitalValue)
+                        .monospacedDigit()
+                        .foregroundStyle(palette.ink)
+                    Text(String(localized: "Asleep"))
+                        .font(EditorialType.sleepVitalUnit)
+                        .foregroundStyle(palette.mutedInk)
+                }
+            }
             Text(nap.windowLabel)
                 .font(EditorialType.sleepBody)
-                .foregroundStyle(palette.ink)
-            Spacer(minLength: 8)
-            Text(nap.asleepMin.map(EditorialSleepFormat.hoursMinutes) ?? "—")
-                .font(EditorialType.sleepVitalValue)
-                .monospacedDigit()
-                .foregroundStyle(palette.ink)
+                .foregroundStyle(palette.mutedInk)
         }
         .padding(.vertical, 8)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Nap(s)")
-        .accessibilityValue(
-            "\(nap.windowLabel), \(nap.asleepMin.map(EditorialSleepFormat.hoursMinutes) ?? "—")"
-        )
+        .accessibilityLabel(napLabel)
+        .accessibilityValue("\(duration) asleep, \(nap.windowLabel)")
     }
 
     private func sleepSplitCell(_ label: LocalizedStringKey, value: String) -> some View {
