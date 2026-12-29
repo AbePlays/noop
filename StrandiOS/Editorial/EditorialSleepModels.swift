@@ -191,6 +191,7 @@ struct EditorialSleepNight: Identifiable, Equatable, Sendable {
 
 struct EditorialSleepNap: Identifiable, Equatable, Sendable {
     let id: String
+    let startTs: Int
     let windowLabel: String
     let asleepMin: Double?
 }
@@ -602,6 +603,7 @@ enum EditorialSleepBuilder {
                     )
                     return EditorialSleepNap(
                         id: String(block.startTs),
+                        startTs: block.effectiveStartTs,
                         windowLabel: "\(startLabel)–\(endLabel)",
                         asleepMin: asleep > 0 ? asleep : nil
                     )

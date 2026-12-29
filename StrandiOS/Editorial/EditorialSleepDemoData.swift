@@ -146,7 +146,14 @@ enum EditorialSleepDemoData {
             onsetLabel: Night.clockString(onsetTs),
             wakeLabel: Night.clockString(wakeTs),
             asleepMin: totals.asleep,
-            naps: [EditorialSleepNap(id: "demo-nap", windowLabel: "14:10–14:35", asleepMin: 25)],
+            naps: [
+                EditorialSleepNap(
+                    id: "demo-nap",
+                    startTs: timestamp(dayStart: dayStart, minutes: 14 * 60 + 10),
+                    windowLabel: "14:10–14:35",
+                    asleepMin: 25
+                )
+            ],
             inBedMin: totals.total,
             needMin: needMin,
             efficiencyPct: 86,

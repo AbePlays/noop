@@ -239,6 +239,7 @@ struct LogTimelineView: View {
     private func dotColor(for kind: TimelineEvent.Kind) -> Color {
         switch kind {
         case .sleep: return palette.slate
+        case .nap: return palette.amber
         case .baseline: return palette.sage
         case .workout: return palette.ink
         case .journal: return palette.amber

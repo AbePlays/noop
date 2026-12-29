@@ -222,6 +222,7 @@ struct PersonalBaseline: Identifiable, Equatable, Sendable {
 struct TimelineEvent: Identifiable, Equatable, Sendable {
     enum Kind: String, Sendable {
         case sleep
+        case nap
         case baseline
         case workout
         case journal

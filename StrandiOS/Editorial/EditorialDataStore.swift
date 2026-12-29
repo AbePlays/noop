@@ -282,7 +282,9 @@ final class EditorialDataStore: ObservableObject {
 
     func timelineEvents(for dayKey: String) -> [TimelineEvent] {
         if isDemoMode {
-            return (demoEventsByDay[dayKey] ?? []).sorted { $0.sortTimestamp < $1.sortTimestamp }
+            var events = demoEventsByDay[dayKey] ?? []
+            events.append(contentsOf: napEvents(for: dayKey))
+            return events.sorted { $0.sortTimestamp < $1.sortTimestamp }
         }
 
         var events: [TimelineEvent] = []
@@ -393,7 +395,29 @@ final class EditorialDataStore: ObservableObject {
             ))
         }
 
+        events.append(contentsOf: napEvents(for: dayKey))
         return events.sorted { $0.sortTimestamp < $1.sortTimestamp }
+    }
+
+    private func napEvents(for dayKey: String) -> [TimelineEvent] {
+        guard let night = sleepNights.first(where: { $0.dayKey == dayKey }) else { return [] }
+        return night.naps.map { nap in
+            let durationChip = nap.asleepMin.map {
+                [("Asleep", EditorialMath.formatDuration(minutes: $0))]
+            } ?? []
+            let date = Date(timeIntervalSince1970: TimeInterval(nap.startTs))
+            return TimelineEvent(
+                id: "nap-\(dayKey)-\(nap.id)",
+                sortTimestamp: nap.startTs,
+                timeLabel: Self.timeFormatter.string(from: date),
+                kind: .nap,
+                title: String(localized: "Nap(s)"),
+                detail: nap.windowLabel,
+                chips: durationChip,
+                sleepBar: nil,
+                deletableQuestion: nil
+            )
+        }
     }
 
     // MARK: - Journal mutations (native noop-journal namespace)
