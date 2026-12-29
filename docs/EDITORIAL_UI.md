@@ -25,15 +25,26 @@ All custom UI lives in `StrandiOS/Editorial/`:
 
 | File | Role |
 |---|---|
-| `EditorialTheme.swift` | Daylight & Night Ink palettes, New York serif / SF Pro / SF Mono type scale |
-| `EditorialModels.swift` | 4-entity schema (`DaySummary`, `SignalReading`, `PersonalBaseline`, `TimelineEvent`) + rolling IQR math |
-| `EditorialDataStore.swift` | Adapter over `Repository` (`days`, `sleeps`, `workoutRows`, `journalEntries`) + native `noop-journal` writes |
-| `EditorialComponents.swift` | Hairlines, proportional sleep stage bar, sparklines, IQR range band bar, top bar, 4-tab bar |
-| `TodayEditorialView.swift` | **Today** — Daylight Monograph (hero verdict, 2×2 vitals grid, sleep bar) |
+| `EditorialTheme.swift` | Daylight & Night Ink palettes, New York serif / SF Pro / SF Mono type scale (including the Sleep tab's small mono/serif tokens) |
+| `EditorialModels.swift` | 4-entity schema (`DaySummary`, `SignalReading`, `PersonalBaseline`, `TimelineEvent`) + rolling IQR math + `EditorialTab` (Today · Body · Sleep · Log · Archive) |
+| `EditorialDataStore.swift` | Adapter over `Repository` (`days`, `sleeps`, `workoutRows`, `journalEntries`) + native `noop-journal` writes + sleep-night loading/selection |
+| `EditorialComponents.swift` | Hairlines, proportional sleep stage bar, sparklines, IQR range band bar, top bar |
+| `TodayEditorialView.swift` | **Today** — Daylight Monograph (hero verdict, 2×2 vitals grid, tappable sleep bar) |
 | `BodyBaselineView.swift` | **Body** — Range Matrix (14-day personal IQR bands with expandable sparklines) |
-| `LogTimelineView.swift` | **Log** — Timeline Journal (chronological day log + quick tags & note composer) |
+| `EditorialSleepModels.swift` | **Sleep** view models, formatting, verdict/vitals derivation, and `EditorialSleepBuilder` over upstream `SleepModel` / `Night` / `Stages` |
+| `EditorialSleepDemoData.swift` | Dummy-mode sleep nights (good / short / imported states + 30-day history) |
+| `EditorialSleepView.swift` | **Sleep** — single-night page (masthead + stepper, hypnogram / imported-totals box, stage ledger, night vitals, 14-night debt ledger, 30-day trend, empty state) |
+| `LogTimelineView.swift` | **Log** — Timeline Journal (chronological day log, tappable sleep rows, quick tags & note composer) |
 | `ArchiveIndexView.swift` | **Archive** — Index Sheet (`7D / 14D / 30D` inline sparkline table + recent days list) |
-| `EditorialRootView.swift` | Shell owning the 4 tabs, Daylight/Night Ink toggle, and sheets for `DevicesView`, `LiveView`, `SettingsView` |
+| `EditorialRootView.swift` | Shell owning the five native tabs, Daylight/Night Ink toggle, and sheets for `DevicesView`, `LiveView`, `SettingsView` |
+
+### Sleep tab
+
+The fifth tab reads one night at a time from the same repository snapshot the classic `SleepView` uses. `EditorialSleepBuilder.build(inputs:)` calls upstream `SleepModel.build` for the newest night and the pure `SleepModel` static helpers (`navDays`, `mergeDay`, `debtLedger`, `durationTrendPoints`, `consistencySeries`, `typicalStageMin`, `SleepView.stubDaySession`) for older nights. Nothing outside `StrandiOS/Editorial/` was changed for it.
+
+- **Stepping** — the masthead's hairline `‹ ›` buttons walk every night in `SleepModel.navDays` order; Today's sleep section and Log's sleep rows open the Sleep tab on that day's night.
+- **Honest gaps** — imported totals-only nights show the stage bar plus a dashed "Timeline unavailable for this night" box instead of a fabricated hypnogram; stage-less days show "No stage data for this night" and dashes in the ledger. Missing vitals show `—` and "Not in import" / "No reading".
+- **Demo mode** — with Dummy Mode on, the newest three nights reproduce the good, short, and imported states; older nights fill the 14-night debt ledger and 30-day trend.
 
 The **only** upstream file modified is `StrandiOS/App/StrandiOSApp.swift` (`@AppStorage("noop.editorialUIEnabled")`).
 - Tap **`⋯` → Switch to Classic NOOP UI** to jump back to upstream's UI at any time.
