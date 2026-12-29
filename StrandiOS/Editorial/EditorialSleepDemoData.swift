@@ -257,17 +257,21 @@ enum EditorialSleepDemoData {
                 isCurrent: idx == i
             )
         }
-        let balance = abs(bars.reduce(0) { $0 + $1.deltaMin })
         let sleptValues = (start...i).map { summaries[$0].sleep?.totalMinutes ?? asleep }
+        let ledger = SleepDebt.ledger(
+            series: bars.map { (day: $0.dayKey, totalSleepMin: needMin + $0.deltaMin) },
+            needHours: needMin / 60
+        )
         let avg = EditorialMath.mean(sleptValues).map(EditorialSleepFormat.hoursMinutes) ?? "—"
         let under = sleptValues.filter { $0 < needMin - 0.5 }.count
         let debt = EditorialSleepDebtSummary(
-            headline: EditorialSleepFormat.hoursMinutes(balance),
+            headline: EditorialSleepFormat.hoursMinutes(ledger.magnitudeMin),
+            isInDebt: ledger.isDebt,
             needMin: needMin,
             averageLabel: avg,
             underNeedText: "\(under) of \(sleptValues.count) nights under need",
             bars: bars,
-            nightCount: bars.count
+            nightCount: ledger.nightCount
         )
 
         let trendValues = summaries.prefix(i + 1).suffix(30).compactMap { item -> Double? in
