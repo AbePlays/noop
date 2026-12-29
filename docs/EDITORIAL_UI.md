@@ -14,8 +14,21 @@ open Strand.xcodeproj
 ```
 
 1. Select the **`NOOPiOS`** scheme and your **iPhone 15 Pro Max**.
-2. Set your signing team under **Signing & Capabilities** (remember to update `BUNDLE_ID_PREFIX` / App Group if using a personal team).
-3. Build & Run (`⌘R`). `project.yml` automatically includes everything under `StrandiOS/Editorial/`.
+2. Keep your signing team and bundle prefix across `xcodegen generate` runs by creating the gitignored `Config/BundleIdSecrets.xcconfig` (template: `Config/BundleIdSecrets.example.xcconfig`):
+
+   ```bash
+   cp Config/BundleIdSecrets.example.xcconfig Config/BundleIdSecrets.xcconfig
+   ```
+
+   Then uncomment and fill in both values:
+
+   ```
+   BUNDLE_ID_PREFIX = com.yourname
+   DEVELOPMENT_TEAM = ABCDE12345
+   ```
+
+   Your Team ID is under **Xcode → Settings → Accounts** (or `security find-identity -v -p codesigning` shows it in parentheses after your Apple Development certificate). `Config/BundleId.xcconfig` includes this file automatically, so every target picks up the team; a team chosen only in **Signing & Capabilities** is lost on the next regenerate because `Strand.xcodeproj` is rebuilt from `project.yml`.
+3. Re-run `xcodegen generate`, then Build & Run (`⌘R`). `project.yml` automatically includes everything under `StrandiOS/Editorial/`.
 
 > Because this Mac only has Command Line Tools, all new files were syntax-checked with `swiftc -parse` and the pure-Foundation baseline math was unit-tested locally. Any minor iOS SDK tweak needed on the first Xcode compile will be easy to spot in `StrandiOS/Editorial/`.
 
