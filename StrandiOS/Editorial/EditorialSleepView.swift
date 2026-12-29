@@ -33,6 +33,10 @@ struct EditorialSleepView: View {
             VStack(alignment: .leading, spacing: 0) {
                 if let night {
                     masthead(night)
+                    if night.napMin > 0 {
+                        EditorialRule()
+                        sleepSplitSection(night)
+                    }
                     EditorialRule()
                     hypnogramSection(night)
                     EditorialRule()
@@ -266,6 +270,40 @@ struct EditorialSleepView: View {
         .padding(.horizontal, EditorialLayout.horizontalInset)
         .padding(.top, 15)
         .padding(.bottom, 16)
+    }
+
+    private func sleepSplitSection(_ n: EditorialSleepNight) -> some View {
+        HStack(spacing: 8) {
+            sleepSplitCell("Main sleep", value: n.hasStages ? EditorialSleepFormat.hoursMinutes(n.asleepMin) : "—")
+            sleepSplitCell("Nap(s)", value: EditorialSleepFormat.hoursMinutes(n.napMin))
+            sleepSplitCell(
+                "Total",
+                value: n.hasStages ? EditorialSleepFormat.hoursMinutes(n.asleepMin + n.napMin) : "—"
+            )
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .padding(.horizontal, EditorialLayout.horizontalInset)
+        .padding(.vertical, 13)
+    }
+
+    private func sleepSplitCell(_ label: LocalizedStringKey, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label)
+                .font(EditorialType.kicker)
+                .tracking(0.65)
+                .textCase(.uppercase)
+                .foregroundStyle(palette.mutedInk)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            Text(value)
+                .font(EditorialType.sleepVitalValue)
+                .monospacedDigit()
+                .foregroundStyle(palette.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func unavailableTimelineBox(_ n: EditorialSleepNight) -> some View {

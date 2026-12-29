@@ -95,6 +95,7 @@ enum EditorialSleepDemoData {
             onsetLabel: Night.clockString(onsetTs),
             wakeLabel: Night.clockString(wakeTs),
             asleepMin: totals.asleep,
+            napMin: 0,
             inBedMin: totals.total,
             needMin: needMin,
             efficiencyPct: 95,
@@ -125,9 +126,9 @@ enum EditorialSleepDemoData {
         let respSpark: [Double] = [14.6, 14.8, 14.7, 14.5, 14.9, 14.7, 14.6, 14.8, 14.7, 14.5, 14.8, 14.7, 14.7, 14.9]
         let consSpark: [Double] = [82, 80, 78, 81, 79, 77, 80, 78, 76, 79, 77, 75, 78, 68]
 
-        let deltas: [Double] = [10, -18, 6, -12, 15, -30, -8, 12, -22, 9, -5, 4, -39, -162]
+        let deltas: [Double] = [10, -18, 6, -12, 15, -30, -8, 12, -22, 9, -5, 4, -39, -137]
         let debt = mockDebt(deltas: deltas, dayKeys: dayKeys,
-                            averageLabel: "7h 10m", underText: "8 of 14 nights under 7h")
+                            averageLabel: "7h 12m", underText: "8 of 14 nights under 7h")
         let trendValues = Array(goodTrend.prefix(29)) + [5.3]
         let verdict = EditorialSleepVerdict.make(
             hasStages: true, hasTimeline: true,
@@ -145,6 +146,7 @@ enum EditorialSleepDemoData {
             onsetLabel: Night.clockString(onsetTs),
             wakeLabel: Night.clockString(wakeTs),
             asleepMin: totals.asleep,
+            napMin: 25,
             inBedMin: totals.total,
             needMin: needMin,
             efficiencyPct: 86,
@@ -192,6 +194,7 @@ enum EditorialSleepDemoData {
             onsetLabel: Night.clockString(onsetTs),
             wakeLabel: Night.clockString(wakeTs),
             asleepMin: totals.asleep,
+            napMin: 0,
             inBedMin: totals.total,
             needMin: needMin,
             efficiencyPct: 90,
@@ -287,6 +290,7 @@ enum EditorialSleepDemoData {
             onsetLabel: Night.clockString(onsetTs),
             wakeLabel: Night.clockString(wakeTs),
             asleepMin: asleep,
+            napMin: 0,
             inBedMin: asleep + awake,
             needMin: needMin,
             efficiencyPct: eff,

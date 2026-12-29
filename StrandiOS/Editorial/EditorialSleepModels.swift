@@ -167,6 +167,7 @@ struct EditorialSleepNight: Identifiable, Equatable, Sendable {
     let onsetLabel: String
     let wakeLabel: String
     let asleepMin: Double
+    let napMin: Double
     let inBedMin: Double
     let needMin: Double
     let efficiencyPct: Int?
@@ -586,6 +587,7 @@ enum EditorialSleepBuilder {
                 onsetLabel: night.onsetText,
                 wakeLabel: night.wakeText,
                 asleepMin: asleepMin,
+                napMin: napByDay[dayKey] ?? 0,
                 inBedMin: inBedMin,
                 needMin: needMin,
                 efficiencyPct: efficiencyPct,
