@@ -53,13 +53,6 @@ final class EditorialDataStore: ObservableObject {
         return f
     }()
 
-    private static let timeFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale.current
-        f.dateFormat = "HH:mm"
-        return f
-    }()
-
     // MARK: - Loading
 
     func reload(from repo: Repository, demoMode: Bool = false) async {
@@ -359,7 +352,7 @@ final class EditorialDataStore: ObservableObject {
             events.append(TimelineEvent(
                 id: "workout-\(w.startTs)-\(w.sport)",
                 sortTimestamp: w.startTs,
-                timeLabel: Self.timeFormatter.string(from: startDate),
+                timeLabel: EditorialSleepFormat.timeFormatter.string(from: startDate),
                 kind: .workout,
                 title: title,
                 detail: parts.isEmpty ? nil : parts.joined(separator: " · "),
@@ -409,7 +402,7 @@ final class EditorialDataStore: ObservableObject {
             return TimelineEvent(
                 id: "nap-\(dayKey)-\(nap.id)",
                 sortTimestamp: nap.startTs,
-                timeLabel: Self.timeFormatter.string(from: date),
+                timeLabel: EditorialSleepFormat.timeFormatter.string(from: date),
                 kind: .nap,
                 title: title,
                 detail: nap.windowLabel,
@@ -431,7 +424,7 @@ final class EditorialDataStore: ObservableObject {
             let event = TimelineEvent(
                 id: "demo-note-\(UUID().uuidString)",
                 sortTimestamp: Int(now.timeIntervalSince1970),
-                timeLabel: Self.timeFormatter.string(from: now),
+                timeLabel: EditorialSleepFormat.timeFormatter.string(from: now),
                 kind: .journal,
                 title: trimmed,
                 detail: detail ?? "Demo note (in-memory only)",
@@ -605,8 +598,12 @@ final class EditorialDataStore: ObservableObject {
         }
         let wake = wakeFromSession ?? max(0, (effPct.map { total * (100 - Double($0)) / max(1, Double($0)) }) ?? 0)
 
-        let onsetLabel = primary.map { timeFormatter.string(from: Date(timeIntervalSince1970: TimeInterval($0.effectiveStartTs))) }
-        let wakeLabel = primary.map { timeFormatter.string(from: Date(timeIntervalSince1970: TimeInterval($0.endTs))) }
+        let onsetLabel = primary.map {
+            EditorialSleepFormat.timeFormatter.string(from: Date(timeIntervalSince1970: TimeInterval($0.effectiveStartTs)))
+        }
+        let wakeLabel = primary.map {
+            EditorialSleepFormat.timeFormatter.string(from: Date(timeIntervalSince1970: TimeInterval($0.endTs)))
+        }
 
         // Build clean summary slices: real decoded hypnogram segments when dense & sane, else proportional block summary.
         let decoded = AnalyticsEngine.decodeStages(primary?.stagesJSON)

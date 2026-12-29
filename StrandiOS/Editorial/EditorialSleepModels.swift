@@ -215,10 +215,18 @@ enum EditorialSleepFormat {
 
     static let timeFormatter: DateFormatter = {
         let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "HH:mm"
+        f.locale = Locale.current
+        f.dateFormat = "h:mm a"
         return f
     }()
+
+    static func clockLabel(for timestamp: Int) -> String {
+        timeFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)))
+    }
+
+    static func clockRange(from startTimestamp: Int, to endTimestamp: Int) -> String {
+        "\(clockLabel(for: startTimestamp))–\(clockLabel(for: endTimestamp))"
+    }
 
     static func upperDateLabel(for dayKey: String) -> String {
         guard let date = dayParser.date(from: dayKey) else { return dayKey.uppercased() }
@@ -595,8 +603,6 @@ enum EditorialSleepBuilder {
                 .filter { !mainGroupStarts.contains($0.startTs) }
                 .sorted { $0.effectiveStartTs < $1.effectiveStartTs }
                 .map { block in
-                    let startLabel = Night.clockString(block.effectiveStartTs)
-                    let endLabel = Night.clockString(block.endTs)
                     let asleep = SleepView.decodedAsleepMinutes(
                         block.stagesJSON,
                         effectiveStartTs: block.effectiveStartTs
@@ -604,7 +610,10 @@ enum EditorialSleepBuilder {
                     return EditorialSleepNap(
                         id: String(block.startTs),
                         startTs: block.effectiveStartTs,
-                        windowLabel: "\(startLabel)–\(endLabel)",
+                        windowLabel: EditorialSleepFormat.clockRange(
+                            from: block.effectiveStartTs,
+                            to: block.endTs
+                        ),
                         asleepMin: asleep > 0 ? asleep : nil
                     )
                 }
@@ -614,8 +623,8 @@ enum EditorialSleepBuilder {
                 upperDateLabel: upper,
                 onsetTs: onsetTs,
                 wakeTs: wakeTs,
-                onsetLabel: night.onsetText,
-                wakeLabel: night.wakeText,
+                onsetLabel: EditorialSleepFormat.clockLabel(for: onsetTs),
+                wakeLabel: EditorialSleepFormat.clockLabel(for: wakeTs),
                 asleepMin: asleepMin,
                 naps: naps,
                 inBedMin: inBedMin,

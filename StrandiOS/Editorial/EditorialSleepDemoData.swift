@@ -92,8 +92,8 @@ enum EditorialSleepDemoData {
             upperDateLabel: summary.upperDateLabel,
             onsetTs: onsetTs,
             wakeTs: wakeTs,
-            onsetLabel: Night.clockString(onsetTs),
-            wakeLabel: Night.clockString(wakeTs),
+            onsetLabel: EditorialSleepFormat.clockLabel(for: onsetTs),
+            wakeLabel: EditorialSleepFormat.clockLabel(for: wakeTs),
             asleepMin: totals.asleep,
             naps: [],
             inBedMin: totals.total,
@@ -130,6 +130,8 @@ enum EditorialSleepDemoData {
         let debt = mockDebt(deltas: deltas, dayKeys: dayKeys,
                             averageLabel: "7h 12m", underText: "8 of 14 nights under 7h")
         let trendValues = Array(goodTrend.prefix(29)) + [5.3]
+        let napStartTs = timestamp(dayStart: dayStart, minutes: 14 * 60 + 10)
+        let napEndTs = timestamp(dayStart: dayStart, minutes: 14 * 60 + 35)
         let verdict = EditorialSleepVerdict.make(
             hasStages: true, hasTimeline: true,
             asleepMin: totals.asleep, needMin: needMin,
@@ -143,14 +145,14 @@ enum EditorialSleepDemoData {
             upperDateLabel: summary.upperDateLabel,
             onsetTs: onsetTs,
             wakeTs: wakeTs,
-            onsetLabel: Night.clockString(onsetTs),
-            wakeLabel: Night.clockString(wakeTs),
+            onsetLabel: EditorialSleepFormat.clockLabel(for: onsetTs),
+            wakeLabel: EditorialSleepFormat.clockLabel(for: wakeTs),
             asleepMin: totals.asleep,
             naps: [
                 EditorialSleepNap(
                     id: "demo-nap",
-                    startTs: timestamp(dayStart: dayStart, minutes: 14 * 60 + 10),
-                    windowLabel: "14:10–14:35",
+                    startTs: napStartTs,
+                    windowLabel: EditorialSleepFormat.clockRange(from: napStartTs, to: napEndTs),
                     asleepMin: 25
                 )
             ],
@@ -198,8 +200,8 @@ enum EditorialSleepDemoData {
             upperDateLabel: summary.upperDateLabel,
             onsetTs: onsetTs,
             wakeTs: wakeTs,
-            onsetLabel: Night.clockString(onsetTs),
-            wakeLabel: Night.clockString(wakeTs),
+            onsetLabel: EditorialSleepFormat.clockLabel(for: onsetTs),
+            wakeLabel: EditorialSleepFormat.clockLabel(for: wakeTs),
             asleepMin: totals.asleep,
             naps: [],
             inBedMin: totals.total,
@@ -294,8 +296,8 @@ enum EditorialSleepDemoData {
             upperDateLabel: summary.upperDateLabel,
             onsetTs: onsetTs,
             wakeTs: wakeTs,
-            onsetLabel: Night.clockString(onsetTs),
-            wakeLabel: Night.clockString(wakeTs),
+            onsetLabel: EditorialSleepFormat.clockLabel(for: onsetTs),
+            wakeLabel: EditorialSleepFormat.clockLabel(for: wakeTs),
             asleepMin: asleep,
             naps: [],
             inBedMin: asleep + awake,

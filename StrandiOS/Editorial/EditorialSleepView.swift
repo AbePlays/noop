@@ -286,40 +286,54 @@ struct EditorialSleepView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
-            .padding(.bottom, 8)
+            .padding(.horizontal, EditorialLayout.horizontalInset)
+            .padding(.vertical, 13)
 
-            ForEach(Array(n.naps.enumerated()), id: \.element.id) { index, nap in
-                if index > 0 {
-                    EditorialRule()
+            if !n.naps.isEmpty {
+                EditorialRule()
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(String(localized: "Nap details"))
+                        .font(EditorialType.kicker)
+                        .tracking(0.65)
+                        .textCase(.uppercase)
+                        .foregroundStyle(palette.mutedInk)
+                        .padding(.bottom, 5)
+
+                    ForEach(Array(n.naps.enumerated()), id: \.element.id) { index, nap in
+                        if index > 0 {
+                            EditorialRule()
+                        }
+                        napRow(nap, index: index)
+                    }
                 }
-                napRow(nap, index: index)
+                .padding(.horizontal, EditorialLayout.horizontalInset)
+                .padding(.top, 12)
+                .padding(.bottom, 13)
             }
         }
-        .padding(.horizontal, EditorialLayout.horizontalInset)
-        .padding(.vertical, 13)
     }
 
     private func napRow(_ nap: EditorialSleepNap, index: Int) -> some View {
         let duration = nap.asleepMin.map(EditorialSleepFormat.hoursMinutes) ?? "—"
         let napLabel = "\(String(localized: "Nap")) \(index + 1)"
 
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+        return HStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .leading, spacing: 3) {
                 EditorialKicker(text: napLabel, color: palette.amber)
-                Spacer(minLength: 8)
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(duration)
-                        .font(EditorialType.sleepVitalValue)
-                        .monospacedDigit()
-                        .foregroundStyle(palette.ink)
-                    Text(String(localized: "Asleep"))
-                        .font(EditorialType.sleepVitalUnit)
-                        .foregroundStyle(palette.mutedInk)
-                }
+                Text(nap.windowLabel)
+                    .font(EditorialType.sleepBody)
+                    .foregroundStyle(palette.mutedInk)
             }
-            Text(nap.windowLabel)
-                .font(EditorialType.sleepBody)
-                .foregroundStyle(palette.mutedInk)
+            Spacer(minLength: 8)
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(duration)
+                    .font(EditorialType.sleepVitalValue)
+                    .monospacedDigit()
+                    .foregroundStyle(palette.ink)
+                Text(String(localized: "Asleep"))
+                    .font(EditorialType.sleepVitalUnit)
+                    .foregroundStyle(palette.mutedInk)
+            }
         }
         .padding(.vertical, 8)
         .accessibilityElement(children: .combine)
@@ -817,7 +831,7 @@ private struct EditorialSleepHypnogram: View {
                 )
 
                 let timestamp = night.onsetTs + Int((fraction * total).rounded())
-                let label = Text(Night.clockString(timestamp))
+                let label = Text(EditorialSleepFormat.clockLabel(for: timestamp))
                     .font(EditorialType.sleepHypnoTick)
                     .foregroundColor(palette.mutedInk)
 

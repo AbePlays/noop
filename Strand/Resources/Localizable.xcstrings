@@ -108895,6 +108895,19 @@
         "pl": { "stringUnit": { "state": "translated", "value": "Drzemka" } }
       }
     },
+    "Nap details": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "Nickerchen-Details" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Detalles de la siesta" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Détails des siestes" } },
+        "it": { "stringUnit": { "state": "translated", "value": "Dettagli dei sonnellini" } },
+        "pt-PT": { "stringUnit": { "state": "translated", "value": "Detalhes das sestas" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Подробности дневного сна" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "小睡详情" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "小睡詳細資料" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Szczegóły drzemki" } }
+      }
+    },
     "Nap · %@ asleep": {
       "localizations": {
         "de": { "stringUnit": { "state": "translated", "value": "Nickerchen · %@ geschlafen" } },
