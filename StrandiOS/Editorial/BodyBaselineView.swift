@@ -5,12 +5,14 @@ import SwiftUI
 /// Groups signals by system and keeps their meaning, direction, and personal-history context visible.
 struct BodyBaselineView: View {
     @Environment(\.editorialPalette) private var palette
+    @EnvironmentObject private var live: LiveState
     @State private var selectedWindow: EditorialWindow = .d14
 
     let summary: DaySummary?
     let baselinesProvider: (EditorialWindow) -> [PersonalBaseline]
     let vo2Max: EditorialVo2MaxSummary?
     @Binding var expandedSignal: SignalKey?
+    let onOpenLive: () -> Void
     let onRefresh: () async -> Void
 
     private var baselines: [PersonalBaseline] {
@@ -21,6 +23,7 @@ struct BodyBaselineView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header
+                liveHeartRateEntry
                 EditorialRule()
                 signalGroup(
                     title: "Heart & recovery",
@@ -41,6 +44,56 @@ struct BodyBaselineView: View {
         .refreshable {
             await onRefresh()
         }
+    }
+
+    private var liveHeartRateEntry: some View {
+        Button(action: onOpenLive) {
+            HStack(spacing: 12) {
+                Image(systemName: "heart.fill")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(live.connected && live.heartRate != nil ? palette.sage : palette.mutedInk)
+                    .frame(width: 34, height: 34)
+                    .background(palette.background)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Live heart rate")
+                        .font(EditorialType.rowTitle)
+                        .foregroundStyle(palette.ink)
+                    EditorialKicker(text: liveHeartRateStatus)
+                }
+
+                Spacer(minLength: 4)
+
+                if live.connected, let heartRate = live.heartRate {
+                    HStack(alignment: .firstTextBaseline, spacing: 3) {
+                        Text("\(heartRate)")
+                            .font(EditorialType.dataMono)
+                            .monospacedDigit()
+                        Text("bpm")
+                            .font(EditorialType.scaleMono)
+                    }
+                    .foregroundStyle(palette.ink)
+                }
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(palette.mutedInk)
+            }
+            .padding(11)
+            .background(palette.paper)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Live heart rate, \(liveHeartRateStatus)")
+        .accessibilityHint("Opens the live heart-rate console")
+        .padding(.horizontal, EditorialLayout.horizontalInset)
+        .padding(.vertical, 11)
+    }
+
+    private var liveHeartRateStatus: String {
+        guard live.connected else { return "DEVICE OFFLINE · OPEN CONSOLE" }
+        guard live.heartRate != nil else { return "CONNECTED · WAITING FOR READING" }
+        return "LIVE · RECEIVING"
     }
 
     private var header: some View {

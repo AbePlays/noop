@@ -118,6 +118,7 @@ struct EditorialRootView: View {
                     baselinesProvider: { store.baselines(window: $0) },
                     vo2Max: store.vo2Max,
                     expandedSignal: $expandedSignal,
+                    onOpenLive: { openAfterDismiss(.live) },
                     onRefresh: refreshAll
                 )
                 .tabItem { Label("Body", systemImage: "slider.horizontal.3") }
@@ -242,7 +243,11 @@ struct EditorialRootView: View {
                 Group {
                     switch sheet {
                     case .devices: DevicesView()
-                    case .live: LiveView()
+                    case .live:
+                        EditorialLiveView(
+                            onOpenDevices: { openAfterDismiss(.devices) }
+                        )
+                        .environment(\.editorialPalette, palette)
                     case .settings: SettingsView()
                     case .editorialSettings: EmptyView()
                     }
