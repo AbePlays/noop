@@ -239,6 +239,178 @@ struct EditorialBehaviorInsight: Equatable, Sendable {
     let timingText: String
     let confidenceText: String
     let sentence: String
+    /// Canonical journal question behind the behavior, used by `LOG TONIGHT →` to focus the check-in.
+    let question: String?
+}
+
+/// One out-of-band signal row in Today's "What moved" ledger.
+struct TodayMovedSignal: Identifiable, Equatable, Sendable {
+    var id: SignalKey { key }
+    let key: SignalKey
+    let label: String
+    let tone: EditorialSignalTone
+    let isAbove: Bool
+    let valueText: String
+    let statusText: String
+}
+
+/// Compact reading of Today's four body signals against their 14-day personal bands.
+struct TodayMovedSummary: Equatable, Sendable {
+    let rows: [TodayMovedSignal]          // out-of-band rows, max 3, unfavorable first
+    let inRangeText: String?              // "Resp rate · Skin temp in range"
+    let calibratingText: String?          // "HRV still calibrating"
+
+    var hasContent: Bool { !rows.isEmpty || inRangeText != nil || calibratingText != nil }
+}
+
+/// One inline run of the hero "Why N" sentence: a tone-tagged driver or plain joining text.
+struct EditorialWhySegment: Equatable, Sendable {
+    let text: String
+    let tone: EditorialSignalTone?
+}
+
+/// Hero driver sentence explaining the recovery score: toned drivers plus the sleep counterweight.
+struct EditorialRecoveryWhy: Equatable, Sendable {
+    let score: Int
+    let segments: [EditorialWhySegment]
+
+    var kicker: String { "Why \(score)" }
+
+    /// Plain-text rendering (toned runs prefixed with a square marker) for tests and VoiceOver.
+    var plainText: String {
+        segments.map { ($0.tone == nil ? "" : "■ ") + $0.text }.joined()
+    }
+}
+
+/// Today's accumulated strain measured against the daily plan's ceiling.
+struct EditorialStrainProgress: Equatable, Sendable {
+    let value: Double
+    let valueText: String
+    let ceilingText: String
+    let fraction: Double        // 0...1 of the ceiling
+    let isNearCeiling: Bool     // ≥ 90% of the ceiling — the bar switches to amber
+}
+
+/// How a night's sleep figures were produced, when it is worth naming on Today.
+enum EditorialSleepProvenance: String, Equatable, Sendable {
+    case hrOnly
+    case imported
+
+    var chipText: String {
+        switch self {
+        case .hrOnly: return "HR-ONLY"
+        case .imported: return "IMPORTED"
+        }
+    }
+
+    var detailText: String {
+        switch self {
+        case .hrOnly:
+            return "Stages estimated from heart rate alone — motion staging wasn't available."
+        case .imported:
+            return "Imported sleep — not staged from your strap's motion and heart-rate data."
+        }
+    }
+}
+
+/// The "Building pattern" card's calibrating state when no behavior has evidence yet.
+struct EditorialPatternCalibration: Equatable, Sendable {
+    static let targetCheckIns = 5
+
+    let closestLabel: String?      // display label of the closest behavior, e.g. "Late meal"
+    let completed: Int             // 0...target paired check-ins toward the first pattern
+    let target: Int
+    let hasHistory: Bool           // any journal answer logged at all
+
+    var remaining: Int { max(0, target - completed) }
+    var title: String { "No patterns yet" }
+
+    var sentence: String {
+        guard hasHistory, remaining > 0 else {
+            return "Keep checking in — patterns build after a few mornings."
+        }
+        let noun = remaining == 1 ? "check-in" : "check-ins"
+        return "Answer \(remaining) more morning \(noun) to unlock your first pattern — like late meals and your next-morning sleep."
+    }
+
+    var legendLeft: String? { closestLabel.map { "Closest pattern: \($0)" } }
+    var legendRight: String { "\(completed) of \(target) check-ins" }
+}
+
+/// One of the four morning check-in habits surfaced on Today.
+struct EditorialCheckInQuestion: Identifiable, Equatable, Sendable {
+    var id: String { question }
+    let question: String    // canonical journal key (exact-match label for BehaviorInsights)
+    let label: String       // short display label, e.g. "Late meal"
+}
+
+/// The four-question morning check-in catalog shared by Today and its check-in sheet.
+enum EditorialCheckInCatalog {
+    static let questions: [EditorialCheckInQuestion] = [
+        EditorialCheckInQuestion(question: "Did you have caffeine late in the day?", label: "Caffeine late"),
+        EditorialCheckInQuestion(question: "Did you drink any alcohol?", label: "Alcohol"),
+        EditorialCheckInQuestion(question: "Did you eat close to bedtime?", label: "Late meal"),
+        EditorialCheckInQuestion(question: "Did you feel stressed?", label: "Stress")
+    ]
+
+    /// Short display label for a canonical check-in question, or nil for other journal items.
+    static func label(for question: String) -> String? {
+        let trimmed = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let exact = questions.first(where: { $0.question == trimmed }) { return exact.label }
+        let lowered = trimmed.lowercased()
+        return questions.first(where: { $0.question.lowercased() == lowered })?.label
+    }
+}
+
+/// Today's morning check-in answers, keyed by canonical journal question.
+struct EditorialCheckInDigest: Equatable, Sendable {
+    let dayKey: String
+    let questions: [EditorialCheckInQuestion]
+    let answers: [String: Bool]       // question -> yes/no; missing = unanswered
+
+    var answeredCount: Int {
+        questions.reduce(0) { $0 + (answers[$1.question] == nil ? 0 : 1) }
+    }
+    var isAnswered: Bool { answeredCount > 0 }
+    var remainingCount: Int { max(0, questions.count - answeredCount) }
+
+    var statusText: String { isAnswered ? "Logged" : "\(questions.count) questions" }
+
+    var noteText: String {
+        if isAnswered {
+            let habits = answeredCount == 1 ? "1 habit" : "\(answeredCount) habits"
+            return "\(habits) logged for last night. Patterns build as mornings add up."
+        }
+        return "Log last night's habits — it's what builds your patterns."
+    }
+
+    var buttonTitle: String { isAnswered ? "Edit today's check-in" : "Answer today's check-in" }
+    var buttonMeta: String { isAnswered ? "EDIT →" : "20 SEC · START →" }
+}
+
+/// The single activity line in Today's footer.
+struct EditorialTodayActivity: Equatable, Sendable {
+    let text: String
+    let noteCount: Int       // journal notes counted at right; 0 hides the count
+    let isMuted: Bool        // true for the "Nothing logged yet today" fallback
+}
+
+/// Presentation-only bundle of the derived Today v3 values, computed from one store snapshot.
+struct EditorialTodayDigest: Equatable, Sendable {
+    let dayKey: String
+    let isToday: Bool
+    let recoverySeries: [Double]                  // last 7 days recovery %, oldest -> newest
+    let moved: TodayMovedSummary
+    let why: EditorialRecoveryWhy?
+    let sleepComparison: String?
+    let napText: String?
+    let sleepProvenance: EditorialSleepProvenance?
+    let strain: EditorialStrainProgress?
+    let checkIn: EditorialCheckInDigest?          // non-nil only on today
+    let calibration: EditorialPatternCalibration? // non-nil only when no behavior insight
+    let activity: EditorialTodayActivity
+
+    var activityKicker: String { isToday ? "Today so far" : "That day" }
 }
 
 /// Entity 4: Unified chronological item for the Log tab.
@@ -458,5 +630,389 @@ enum EditorialMath {
             formatted = "\(sign)\(String(format: "%.\(decimals)f", abs(delta)))"
         }
         return unit.isEmpty ? "\(formatted) vs avg" : "\(formatted) \(unit)"
+    }
+}
+
+// MARK: - Today v3 narrative builders
+
+/// Pure builders for the Today v3 surfaces: "What moved", "Why N", sleep comparison, plan
+/// recommendation, strain progress, calibrating pattern, and the today-so-far activity line.
+enum EditorialTodayNarrative {
+    static let movedKeys: [SignalKey] = [.hrv, .rhr, .respRate, .skinTemp]
+    static let calibratingSampleThreshold = 4
+    static let maxMovedRows = 3
+
+    // MARK: What moved
+
+    /// Display label for a moved/in-range row (sentence case, unlike `SignalKey.shortLabel`).
+    static func movedLabel(for key: SignalKey) -> String {
+        switch key {
+        case .hrv: return "HRV"
+        case .rhr: return "Resting HR"
+        case .respRate: return "Resp rate"
+        case .skinTemp: return "Skin temp"
+        case .sleepDuration: return "Sleep"
+        case .strain: return "Strain"
+        }
+    }
+
+    /// Lowercase driver phrasing used inside the "Why N" sentence.
+    static func driverName(for key: SignalKey) -> String {
+        switch key {
+        case .hrv: return "HRV"
+        case .rhr: return "resting HR"
+        case .respRate: return "resp rate"
+        case .skinTemp: return "skin temp"
+        case .sleepDuration: return "sleep"
+        case .strain: return "strain"
+        }
+    }
+
+    /// Unit suffix appended after the baseline's "normal x–y" band label.
+    static func movedStatusUnit(for key: SignalKey) -> String {
+        switch key {
+        case .hrv: return " ms"
+        case .rhr: return " bpm"
+        case .respRate: return " /m"
+        case .skinTemp: return ""
+        case .sleepDuration, .strain: return ""
+        }
+    }
+
+    /// Tone for an out-of-band signal: unfavorable directions are hot/amber, favorable are sage.
+    static func movedTone(key: SignalKey, isAbove: Bool) -> EditorialSignalTone {
+        switch key {
+        case .hrv: return isAbove ? .good : .low
+        case .rhr: return isAbove ? .warn : .good
+        case .respRate: return isAbove ? .warn : .neutral
+        case .skinTemp: return isAbove ? .warn : .neutral
+        case .sleepDuration, .strain: return .neutral
+        }
+    }
+
+    private static func toneRank(_ tone: EditorialSignalTone) -> Int {
+        switch tone {
+        case .low: return 0
+        case .warn: return 1
+        case .good: return 2
+        case .neutral: return 3
+        }
+    }
+
+    /// Builds "What moved" from the 14-day baselines: out-of-band rows (max 3, unfavorable
+    /// first), one collapsed in-range line, and a separate calibrating line. Signals with fewer
+    /// than 4 samples are never called "in range".
+    static func movedSummary(from baselines: [PersonalBaseline]) -> TodayMovedSummary {
+        var byKey: [SignalKey: PersonalBaseline] = [:]
+        for baseline in baselines where byKey[baseline.key] == nil {
+            byKey[baseline.key] = baseline
+        }
+
+        var rows: [TodayMovedSignal] = []
+        var inRange: [String] = []
+        var calibrating: [String] = []
+
+        for key in movedKeys {
+            guard let baseline = byKey[key], let current = baseline.currentValue else { continue }
+            let label = movedLabel(for: key)
+            if baseline.sampleCount < calibratingSampleThreshold {
+                calibrating.append(label)
+                continue
+            }
+            if baseline.isAboveBand || baseline.isBelowBand {
+                let isAbove = baseline.isAboveBand
+                let direction = isAbove ? "above" : "below"
+                let unit = movedStatusUnit(for: key)
+                rows.append(TodayMovedSignal(
+                    key: key,
+                    label: label,
+                    tone: movedTone(key: key, isAbove: isAbove),
+                    isAbove: isAbove,
+                    valueText: EditorialMath.formatSignal(current, key: key),
+                    statusText: "\(direction) your \(baseline.normalBandLabel)\(unit) range"
+                ))
+            } else {
+                inRange.append(label)
+            }
+        }
+
+        rows.sort { a, b in
+            let rankA = toneRank(a.tone)
+            let rankB = toneRank(b.tone)
+            if rankA != rankB { return rankA < rankB }
+            let indexA = movedKeys.firstIndex(of: a.key) ?? 0
+            let indexB = movedKeys.firstIndex(of: b.key) ?? 0
+            return indexA < indexB
+        }
+
+        let capped = Array(rows.prefix(maxMovedRows))
+        let inRangeText = inRange.isEmpty ? nil : inRange.joined(separator: " · ") + " in range"
+        let calibratingText = calibrating.isEmpty ? nil : calibrating.joined(separator: " · ") + " still calibrating"
+        return TodayMovedSummary(rows: capped, inRangeText: inRangeText, calibratingText: calibratingText)
+    }
+
+    // MARK: Why N
+
+    /// Sleep-need ratio tone: ≥ 90% good, ≥ 75% warn, otherwise low.
+    static func sleepNeedTone(percent: Double) -> EditorialSignalTone {
+        if percent >= 90 { return .good }
+        if percent >= 75 { return .warn }
+        return .low
+    }
+
+    /// "8h" / "7.5h" sleep-need label (mirrors `EditorialSleepFormat.needShort`).
+    static func needShortLabel(minutes: Double) -> String {
+        let hours = minutes / 60.0
+        if abs(hours.rounded() - hours) < 0.05 { return "\(Int(hours.rounded()))h" }
+        return String(format: "%.1fh", hours)
+    }
+
+    private static func capitalizeFirst(_ text: String) -> String {
+        guard let first = text.first else { return text }
+        return String(first).uppercased() + text.dropFirst()
+    }
+
+    private static func clauses(
+        _ items: [(text: String, tone: EditorialSignalTone)],
+        capitalizeFirst: Bool
+    ) -> [EditorialWhySegment] {
+        var out: [EditorialWhySegment] = []
+        for (index, item) in items.enumerated() {
+            var text = item.text
+            if index == 0 && capitalizeFirst { text = EditorialTodayNarrative.capitalizeFirst(text) }
+            out.append(EditorialWhySegment(text: text, tone: item.tone))
+            if index < items.count - 1 {
+                let joiner = index == items.count - 2 ? " and " : ", "
+                out.append(EditorialWhySegment(text: joiner, tone: nil))
+            }
+        }
+        return out
+    }
+
+    /// Builds the hero "Why N" sentence from the out-of-band rows (neutral rows excluded) plus
+    /// the sleep-need ratio. Returns nil when there is no score or nothing to attribute.
+    static func recoveryWhy(
+        score: Int?,
+        moved: TodayMovedSummary,
+        sleepMinutes: Double?,
+        sleepNeedMinutes: Double?
+    ) -> EditorialRecoveryWhy? {
+        guard let score else { return nil }
+
+        var negatives: [(text: String, tone: EditorialSignalTone)] = []
+        var positives: [(text: String, tone: EditorialSignalTone)] = []
+
+        for row in moved.rows {
+            let direction = row.isAbove ? "above" : "below"
+            let phrase = "\(driverName(for: row.key)) \(direction) normal"
+            switch row.tone {
+            case .low, .warn: negatives.append((phrase, row.tone))
+            case .good: positives.append((phrase, row.tone))
+            case .neutral: break
+            }
+        }
+
+        if let sleepMinutes, let sleepNeedMinutes, sleepMinutes > 0, sleepNeedMinutes > 0 {
+            let percent = sleepMinutes / sleepNeedMinutes * 100.0
+            let tone = sleepNeedTone(percent: percent)
+            let rounded = Int(percent.rounded())
+            let phrase = "sleep covered \(rounded)% of your \(needShortLabel(minutes: sleepNeedMinutes)) need"
+            if tone == .good {
+                positives.append((phrase, tone))
+            } else {
+                negatives.append((phrase, tone))
+            }
+        }
+
+        var segments: [EditorialWhySegment] = []
+        if !negatives.isEmpty {
+            segments.append(contentsOf: clauses(negatives, capitalizeFirst: true))
+            if positives.isEmpty {
+                segments.append(EditorialWhySegment(text: " held the score down.", tone: nil))
+            } else {
+                segments.append(EditorialWhySegment(text: " held the score down; ", tone: nil))
+                segments.append(contentsOf: clauses(positives, capitalizeFirst: false))
+                segments.append(EditorialWhySegment(text: ".", tone: nil))
+            }
+        } else if !positives.isEmpty {
+            let lead = moved.rows.isEmpty
+                ? "No signals outside your normal band; "
+                : "No signals dragged the score down; "
+            segments.append(EditorialWhySegment(text: lead, tone: nil))
+            segments.append(contentsOf: clauses(positives, capitalizeFirst: false))
+            segments.append(EditorialWhySegment(text: ".", tone: nil))
+        } else if !moved.rows.isEmpty {
+            segments.append(EditorialWhySegment(text: "No signals dragged the score down.", tone: nil))
+        } else {
+            return nil
+        }
+        return EditorialRecoveryWhy(score: score, segments: segments)
+    }
+
+    // MARK: Sleep
+
+    /// "35m more than your 14-day median · 96% of your 8h need". Each clause drops independently.
+    static func sleepComparison(
+        asleepMinutes: Double?,
+        medianMinutes: Double?,
+        needMinutes: Double?
+    ) -> String? {
+        guard let asleepMinutes, asleepMinutes > 0 else { return nil }
+        var clauses: [String] = []
+        if let medianMinutes, medianMinutes > 0 {
+            let delta = Int((asleepMinutes - medianMinutes).rounded())
+            if delta == 0 {
+                clauses.append("Right at your 14-day median")
+            } else if delta > 0 {
+                clauses.append("\(delta)m more than your 14-day median")
+            } else {
+                clauses.append("\(abs(delta))m less than your 14-day median")
+            }
+        }
+        if let needMinutes, needMinutes > 0 {
+            let percent = Int((asleepMinutes / needMinutes * 100.0).rounded())
+            clauses.append("\(percent)% of your \(needShortLabel(minutes: needMinutes)) need")
+        }
+        return clauses.isEmpty ? nil : clauses.joined(separator: " · ")
+    }
+
+    /// "+ 25m nap" chip text, or nil when the day has no nap asleep time.
+    static func napText(minutes: Double?) -> String? {
+        guard let minutes, minutes >= 1 else { return nil }
+        return "+ \(EditorialMath.formatDuration(minutes: minutes)) nap"
+    }
+
+    // MARK: Plan
+
+    /// One-sentence recommendation from the plan's ceiling, bedtime, and sleep target.
+    static func planRecommendation(
+        strainCeiling: String?,
+        bedtimeLabel: String?,
+        sleepTargetMinutes: Double?
+    ) -> String? {
+        let ceiling = (strainCeiling ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let bedtime = (bedtimeLabel ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let target = sleepTargetMinutes ?? 0
+
+        let sleepClause: String?
+        switch (!bedtime.isEmpty, target > 0) {
+        case (true, true):
+            sleepClause = "in bed by \(bedtime) for \(EditorialMath.formatDuration(minutes: target))"
+        case (true, false):
+            sleepClause = "in bed by \(bedtime)"
+        case (false, true):
+            sleepClause = "aim for \(EditorialMath.formatDuration(minutes: target)) of sleep"
+        case (false, false):
+            sleepClause = nil
+        }
+
+        if !ceiling.isEmpty, let sleepClause {
+            return "Keep strain under \(ceiling) and \(sleepClause)."
+        }
+        if !ceiling.isEmpty {
+            return "Keep strain under \(ceiling)."
+        }
+        if let sleepClause {
+            return capitalizeFirst(sleepClause) + "."
+        }
+        return nil
+    }
+
+    /// Live strain-vs-ceiling progress; nil until both today's strain and a numeric ceiling exist.
+    static func strainProgress(strain: Double?, ceilingText: String?) -> EditorialStrainProgress? {
+        guard let strain, strain >= 0,
+              let ceilingText,
+              let ceiling = Double(ceilingText.trimmingCharacters(in: .whitespacesAndNewlines)),
+              ceiling > 0 else { return nil }
+        let fraction = max(0.0, min(1.0, strain / ceiling))
+        return EditorialStrainProgress(
+            value: strain,
+            valueText: String(format: "%.1f", strain),
+            ceilingText: ceilingText,
+            fraction: fraction,
+            isNearCeiling: strain / ceiling >= 0.9
+        )
+    }
+
+    // MARK: Pattern calibration
+
+    /// Calibrating state for the Building pattern card (shown when no behavior has evidence yet).
+    static func patternCalibration(
+        closestQuestion: String?,
+        completed: Int,
+        hasHistory: Bool
+    ) -> EditorialPatternCalibration {
+        let target = EditorialPatternCalibration.targetCheckIns
+        let clamped = max(0, min(target, completed))
+        let label = closestQuestion.map { EditorialCheckInCatalog.label(for: $0) ?? $0 }
+        return EditorialPatternCalibration(
+            closestLabel: label,
+            completed: clamped,
+            target: target,
+            hasHistory: hasHistory
+        )
+    }
+
+    // MARK: Today so far
+
+    /// "Workout · Lunch run · 42m · strain 9.1".
+    static func workoutActivity(name: String?, durationMinutes: Double?, strain: Double?) -> String {
+        var parts: [String] = ["Workout"]
+        if let name, !name.isEmpty { parts.append(name) }
+        if let durationMinutes, durationMinutes >= 1 {
+            parts.append(EditorialMath.formatDuration(minutes: durationMinutes))
+        }
+        if let strain {
+            parts.append(String(format: "strain %.1f", strain))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    /// "Steps · 8,420" plus active energy when present.
+    static func stepsActivity(steps: Int, activeKcal: Double?) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        let stepsText = formatter.string(from: NSNumber(value: steps)) ?? "\(steps)"
+        var text = "Steps · \(stepsText)"
+        if let activeKcal, activeKcal >= 1 {
+            text += " · \(Int(activeKcal.rounded())) kcal"
+        }
+        return text
+    }
+
+    /// Journal-only fallback: the note count moves into the line so it is not shown twice.
+    static func notesOnlyActivity(count: Int) -> EditorialTodayActivity {
+        let text = count == 1 ? "1 note logged" : "\(count) notes logged"
+        return EditorialTodayActivity(text: text, noteCount: 0, isMuted: false)
+    }
+
+    /// Empty fallback for a day with no workout, steps, or notes.
+    static func nothingActivity(isToday: Bool) -> EditorialTodayActivity {
+        EditorialTodayActivity(
+            text: isToday ? "Nothing logged yet today" : "Nothing logged that day",
+            noteCount: 0,
+            isMuted: true
+        )
+    }
+
+    // MARK: Day arithmetic
+
+    /// Shifts a "yyyy-MM-dd" day key by `delta` days using a fixed UTC calendar (mirrors
+    /// `CorrelationEngine.shiftDay`). Returns nil when the input cannot be parsed.
+    static func shiftDayKey(_ day: String, by delta: Int) -> String? {
+        if delta == 0 { return day }
+        let parts = day.split(separator: "-", omittingEmptySubsequences: false)
+        guard parts.count == 3,
+              let year = Int(parts[0]), let month = Int(parts[1]), let dayOfMonth = Int(parts[2]),
+              (1...12).contains(month), dayOfMonth >= 1 else { return nil }
+        var comps = DateComponents()
+        comps.year = year; comps.month = month; comps.day = dayOfMonth
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        guard let base = calendar.date(from: comps),
+              let shifted = calendar.date(byAdding: .day, value: delta, to: base) else { return nil }
+        comps = calendar.dateComponents([.year, .month, .day], from: shifted)
+        guard let y = comps.year, let m = comps.month, let d = comps.day else { return nil }
+        return String(format: "%04d-%02d-%02d", y, m, d)
     }
 }

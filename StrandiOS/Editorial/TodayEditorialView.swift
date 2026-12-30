@@ -2,8 +2,7 @@
 import SwiftUI
 
 /// Tab 1 — Daylight Monograph.
-/// Calm editorial hierarchy: hero readiness figure + verdict, 3×2 hairline vitals grid,
-/// proportional sleep bar, and a single doorway into the chronological day log.
+/// Insight-first hierarchy: hero, what moved, sleep, plan, pattern, and the day's next action.
 struct TodayEditorialView: View {
     @Environment(\.editorialPalette) private var palette
     @State private var activeMetric: TodayMetricInfo?
@@ -12,7 +11,7 @@ struct TodayEditorialView: View {
     let sleepDebt: EditorialSleepDebtSummary?
     let dailyPlan: EditorialDailyPlan?
     let behaviorInsight: EditorialBehaviorInsight?
-    let eventCount: Int
+    let digest: EditorialTodayDigest
     let canStepBack: Bool
     let canStepForward: Bool
     let onStepDay: (Int) -> Void
@@ -20,6 +19,7 @@ struct TodayEditorialView: View {
     let onOpenLog: () -> Void
     let onOpenArchive: () -> Void
     let onOpenSleep: () -> Void
+    let onOpenCheckIn: (String?) -> Void
     let onRefresh: () async -> Void
 
     var body: some View {
@@ -28,15 +28,19 @@ struct TodayEditorialView: View {
                 if let summary {
                     heroSection(summary)
                     EditorialRule()
-                    vitalsGrid(summary)
+                    movedSection(digest.moved)
                     EditorialRule()
                     sleepSection(summary)
                     EditorialRule()
-                    if let dailyPlan { dailyPlanSection(dailyPlan) }
+                    if let dailyPlan { dailyPlanSection(dailyPlan, digest.strain) }
                     if let behaviorInsight {
                         behaviorInsightSection(behaviorInsight)
                         EditorialRule()
+                    } else if let calibration = digest.calibration {
+                        patternCalibrationSection(calibration)
+                        EditorialRule()
                     }
+                    checkInSection(digest.checkIn)
                     footerRow(summary)
                 } else {
                     emptyState
@@ -142,6 +146,23 @@ struct TodayEditorialView: View {
                 .lineSpacing(3.5)
                 .foregroundStyle(palette.mutedInk)
                 .padding(.top, 7)
+
+            if let why = digest.why {
+                EditorialRule()
+                    .padding(.top, 14)
+                VStack(alignment: .leading, spacing: 4) {
+                    EditorialKicker(text: why.kicker)
+                    HStack(alignment: .top, spacing: 0) {
+                        whyText(why)
+                    }
+                }
+                .padding(.top, 9)
+            }
+
+            if !digest.recoverySeries.isEmpty {
+                recoverySparkline(digest.recoverySeries)
+                    .padding(.top, 10)
+            }
         }
         .padding(.horizontal, EditorialLayout.horizontalInset)
         .padding(.vertical, 22)
@@ -171,6 +192,112 @@ struct TodayEditorialView: View {
             .disabled(!canStepForward)
             .accessibilityLabel("Next day")
         }
+    }
+
+    private func whyText(_ why: EditorialRecoveryWhy) -> some View {
+        why.segments.reduce(Text("")) { result, segment in
+            if let tone = segment.tone {
+                result + Text("■ ").foregroundColor(palette.color(for: tone)) +
+                    Text(segment.text).foregroundColor(palette.mutedInk)
+            } else {
+                result + Text(segment.text).foregroundColor(palette.mutedInk)
+            }
+        }
+        .font(EditorialType.caption)
+        .lineSpacing(2.5)
+    }
+
+    private func recoverySparkline(_ values: [Double]) -> some View {
+        let minValue = values.min() ?? 0
+        let maxValue = values.max() ?? 100
+        let range = max(1, maxValue - minValue)
+        return GeometryReader { proxy in
+            ZStack(alignment: .bottomLeading) {
+                Rectangle()
+                    .fill(palette.rule)
+                    .frame(height: 1)
+                HStack(alignment: .bottom, spacing: 4) {
+                    ForEach(Array(values.enumerated()), id: \.offset) { index, value in
+                        let height = 3 + ((value - minValue) / range) * 12
+                        Rectangle()
+                            .fill(index == values.count - 1 ? palette.sage : palette.mutedInk.opacity(0.35))
+                            .frame(width: 8, height: height)
+                    }
+                }
+            }
+            .frame(width: proxy.size.width, alignment: .leading)
+        }
+        .frame(height: 16)
+    }
+
+    private func movedSection(_ moved: TodayMovedSummary) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                EditorialKicker(text: "What moved")
+                Spacer()
+                Text("vs 14d normal")
+                    .font(EditorialType.scaleMono)
+                    .foregroundStyle(palette.mutedInk)
+            }
+
+            if moved.rows.isEmpty, let calibrating = moved.calibratingText {
+                Text(calibrating)
+                    .font(EditorialType.caption)
+                    .foregroundStyle(palette.mutedInk)
+                    .padding(.top, 12)
+            }
+
+            ForEach(moved.rows) { row in
+                Button {
+                    activeMetric = TodayMetricInfo(rawValue: row.key.rawValue)
+                } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Rectangle()
+                            .fill(palette.color(for: row.tone))
+                            .frame(width: 5, height: 5)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("\(row.label) \(row.valueText)")
+                                .font(.system(size: 15, weight: .semibold, design: .serif))
+                                .foregroundStyle(palette.ink)
+                            Text(row.statusText)
+                                .font(EditorialType.caption)
+                                .foregroundStyle(palette.mutedInk)
+                        }
+                        Spacer()
+                        Image(systemName: "info.circle")
+                            .font(.system(size: 10))
+                            .foregroundStyle(palette.mutedInk)
+                    }
+                    .padding(.vertical, 10)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+
+            if let inRange = moved.inRangeText {
+                Button {
+                    if let first = moved.rows.first?.key {
+                        onJumpToBand(first)
+                    } else if let key = baselines.first(where: { $0.isBelowBand == false && $0.isAboveBand == false })?.key {
+                        onJumpToBand(key)
+                    }
+                } label: {
+                    HStack {
+                        Text(inRange)
+                            .font(EditorialType.caption)
+                            .foregroundStyle(palette.mutedInk)
+                        Spacer()
+                        Text("VIEW BODY →")
+                            .font(EditorialType.micro)
+                            .foregroundStyle(palette.ink)
+                    }
+                    .padding(.top, moved.rows.isEmpty ? 12 : 6)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, EditorialLayout.horizontalInset)
+        .padding(.vertical, 16)
     }
 
     private func vitalsGrid(_ s: DaySummary) -> some View {
@@ -316,6 +443,22 @@ struct TodayEditorialView: View {
                             .monospacedDigit()
                             .foregroundStyle(palette.ink)
                         Spacer()
+                        if let napText = digest.napText {
+                            Text(napText)
+                                .font(EditorialType.scaleMono)
+                                .foregroundStyle(palette.amber)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 3)
+                                .overlay(Rectangle().stroke(palette.amber, lineWidth: 1))
+                        }
+                        if let provenance = digest.sleepProvenance {
+                            Text(provenance.chipText)
+                                .font(EditorialType.scaleMono)
+                                .foregroundStyle(palette.mutedInk)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 3)
+                                .overlay(Rectangle().stroke(palette.rule, lineWidth: 1))
+                        }
                         if let sleep = s.sleep {
                             let metaParts = [sleep.summaryRangeLabel, sleep.efficiencyPct.map { "\($0)%" }].compactMap { $0 }
                             if !metaParts.isEmpty {
@@ -349,6 +492,16 @@ struct TodayEditorialView: View {
             if let sleep = s.sleep {
                 Button(action: onOpenSleep) {
                     VStack(alignment: .leading, spacing: 10) {
+                        if let comparison = digest.sleepComparison {
+                            Text(comparison)
+                                .font(EditorialType.caption)
+                                .foregroundStyle(palette.mutedInk)
+                        }
+                        if let provenance = digest.sleepProvenance {
+                            Text(provenance.detailText)
+                                .font(EditorialType.scaleMono)
+                                .foregroundStyle(palette.mutedInk)
+                        }
                         EditorialStageBar(slices: sleep.timelineSlices, height: 11)
 
                         HStack(spacing: 12) {
@@ -372,7 +525,7 @@ struct TodayEditorialView: View {
         .padding(.vertical, 16)
     }
 
-    private func dailyPlanSection(_ plan: EditorialDailyPlan) -> some View {
+    private func dailyPlanSection(_ plan: EditorialDailyPlan, _ strain: EditorialStrainProgress?) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 EditorialKicker(text: "Daily plan")
@@ -390,13 +543,39 @@ struct TodayEditorialView: View {
                     .foregroundStyle(palette.sage)
             }
 
-            HStack(spacing: 8) {
-                planCell(
-                    label: "Sleep target",
-                    value: plan.sleepTargetMinutes.map(EditorialSleepFormat.hoursMinutes) ?? "Set in Sleep"
-                )
-                planCell(label: "Strain ceiling", value: plan.strainCeiling ?? "No limit")
-                planCell(label: "Bedtime", value: plan.bedtimeLabel ?? "Use usual")
+            if let recommendation = EditorialTodayNarrative.planRecommendation(
+                strainCeiling: plan.strainCeiling,
+                bedtimeLabel: plan.bedtimeLabel,
+                sleepTargetMinutes: plan.sleepTargetMinutes
+            ) {
+                Text(recommendation)
+                    .font(EditorialType.body)
+                    .foregroundStyle(palette.ink)
+                    .lineSpacing(3)
+            }
+
+            if let strain {
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack {
+                        Text("Strain today · \(strain.valueText)")
+                            .font(EditorialType.caption)
+                            .foregroundStyle(palette.ink)
+                        Spacer()
+                        Text("of \(strain.ceilingText) ceiling")
+                            .font(EditorialType.caption)
+                            .foregroundStyle(palette.mutedInk)
+                    }
+                    GeometryReader { proxy in
+                        ZStack(alignment: .leading) {
+                            Rectangle().fill(palette.track).frame(height: 4)
+                            Rectangle()
+                                .fill(strain.isNearCeiling ? palette.amber : palette.sage)
+                                .frame(width: proxy.size.width * strain.fraction, height: 4)
+                        }
+                    }
+                    .frame(height: 4)
+                }
+                .padding(.top, 2)
             }
 
             Text(plan.reason)
@@ -463,9 +642,92 @@ struct TodayEditorialView: View {
                 .font(EditorialType.deltaMono)
                 .foregroundStyle(palette.mutedInk)
                 .textCase(.uppercase)
+
+            Button {
+                onOpenCheckIn(insight.question)
+            } label: {
+                Text("LOG TONIGHT →")
+                    .font(EditorialType.micro)
+                    .foregroundStyle(palette.ink)
+                    .padding(.top, 4)
+                    .overlay(alignment: .bottom) {
+                        Rectangle().fill(palette.sage).frame(height: 1)
+                    }
+            }
+            .buttonStyle(.plain)
         }
         .padding(.horizontal, EditorialLayout.horizontalInset)
         .padding(.vertical, 16)
+    }
+
+    private func patternCalibrationSection(_ calibration: EditorialPatternCalibration) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                EditorialKicker(text: calibration.title)
+                Spacer()
+                EditorialKicker(text: "Building evidence", color: palette.amber)
+            }
+            Text(calibration.sentence)
+                .font(EditorialType.caption)
+                .foregroundStyle(palette.mutedInk)
+                .lineSpacing(2.5)
+
+            HStack(spacing: 5) {
+                ForEach(0..<calibration.target, id: \.self) { index in
+                    Rectangle()
+                        .fill(index < calibration.completed ? palette.sage : palette.track)
+                        .frame(width: 18, height: 4)
+                }
+                Spacer()
+                Button {
+                    onOpenCheckIn(nil)
+                } label: {
+                    Text("LOG TODAY →")
+                        .font(EditorialType.micro)
+                        .foregroundStyle(palette.ink)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, EditorialLayout.horizontalInset)
+        .padding(.vertical, 16)
+    }
+
+    private func checkInSection(_ checkIn: EditorialCheckInDigest?) -> some View {
+        Group {
+            if let checkIn {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        EditorialKicker(text: "Morning check-in")
+                        Spacer()
+                        EditorialKicker(text: checkIn.statusText, color: checkIn.isAnswered ? palette.sage : palette.amber)
+                    }
+                    Text(checkIn.noteText)
+                        .font(EditorialType.caption)
+                        .foregroundStyle(palette.mutedInk)
+                    Button {
+                        onOpenCheckIn(nil)
+                    } label: {
+                        HStack {
+                            Text(checkIn.buttonTitle)
+                                .font(EditorialType.body)
+                                .foregroundStyle(palette.ink)
+                            Spacer()
+                            Text(checkIn.buttonMeta)
+                                .font(EditorialType.micro)
+                                .foregroundStyle(palette.ink)
+                        }
+                        .padding(.vertical, 10)
+                        .overlay(alignment: .bottom) {
+                            Rectangle().fill(palette.rule).frame(height: 1)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, EditorialLayout.horizontalInset)
+                .padding(.vertical, 16)
+            }
+        }
     }
 
     private func stageLegendItem(_ text: String, color: Color) -> some View {
@@ -481,22 +743,30 @@ struct TodayEditorialView: View {
     }
 
     private func footerRow(_ s: DaySummary) -> some View {
-        HStack {
-            Text(eventCount == 1 ? "1 timeline event" : "\(eventCount) timeline events")
-                .font(EditorialType.caption)
-                .foregroundStyle(palette.mutedInk)
-            Spacer()
-            Button(action: onOpenLog) {
-                Text("OPEN LOG →")
-                    .font(EditorialType.micro)
-                    .tracking(0.5)
-                    .foregroundStyle(palette.ink)
-                    .padding(.bottom, 2)
-                    .overlay(alignment: .bottom) {
-                        Rectangle().fill(palette.sage).frame(height: 1)
-                    }
+        VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                EditorialKicker(text: digest.activityKicker)
+                Spacer()
+                Button(action: onOpenLog) {
+                    Text("OPEN LOG →")
+                        .font(EditorialType.micro)
+                        .tracking(0.5)
+                        .foregroundStyle(palette.ink)
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
+            HStack {
+                Text(digest.activity.text)
+                    .font(EditorialType.caption)
+                    .foregroundStyle(digest.activity.isMuted ? palette.mutedInk : palette.ink)
+                    .lineLimit(1)
+                Spacer()
+                if digest.activity.noteCount > 0 {
+                    Text("\(digest.activity.noteCount) \(digest.activity.noteCount == 1 ? "note" : "notes")")
+                        .font(EditorialType.deltaMono)
+                        .foregroundStyle(palette.mutedInk)
+                }
+            }
         }
         .padding(.horizontal, EditorialLayout.horizontalInset)
         .padding(.vertical, 15)

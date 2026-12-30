@@ -21,6 +21,7 @@ struct EditorialRootView: View {
     @State private var expandedSignal: SignalKey? = .hrv
     @State private var archiveWindow: EditorialWindow = .d14
     @State private var activeSheet: UtilitySheet?
+    @State private var activeCheckIn: EditorialCheckInRequest?
 
     let onSwitchToClassic: () -> Void
 
@@ -84,7 +85,10 @@ struct EditorialRootView: View {
                     sleepDebt: store.sleepDebt(forDayKey: store.selectedDayKey),
                     dailyPlan: store.dailyPlan(forDayKey: store.selectedDayKey),
                     behaviorInsight: store.strongestBehaviorInsight(),
-                    eventCount: store.timelineEvents(for: store.selectedDayKey).count,
+                    digest: store.todayDigest(
+                        forDayKey: store.selectedDayKey,
+                        behaviorInsight: store.strongestBehaviorInsight()
+                    ),
                     canStepBack: store.canStepBackward,
                     canStepForward: store.canStepForward,
                     onStepDay: { store.stepSelectedDay(by: $0) },
@@ -97,6 +101,12 @@ struct EditorialRootView: View {
                     onOpenSleep: {
                         store.selectSleepNight(forDayKey: store.selectedDayKey)
                         selectedTab = .sleep
+                    },
+                    onOpenCheckIn: { focusedQuestion in
+                        activeCheckIn = EditorialCheckInRequest(
+                            dayKey: store.selectedDayKey,
+                            focusedQuestion: focusedQuestion
+                        )
                     },
                     onRefresh: refreshAll
                 )
@@ -172,6 +182,31 @@ struct EditorialRootView: View {
         }
         .sheet(item: $activeSheet) { sheet in
             utilitySheetView(sheet)
+        }
+        .sheet(item: $activeCheckIn) { request in
+            let answers = store.checkInAnswers(forDayKey: request.dayKey)
+            EditorialCheckInSheet(
+                dayKey: request.dayKey,
+                focusedQuestion: request.focusedQuestion,
+                initialAnswers: answers,
+                onSave: { question, answer in
+                    await store.saveCheckInAnswer(
+                        question: question,
+                        answer: answer,
+                        dayKey: request.dayKey,
+                        repo: repo
+                    )
+                },
+                onClear: { question in
+                    await store.clearCheckInAnswer(
+                        question: question,
+                        dayKey: request.dayKey,
+                        repo: repo
+                    )
+                }
+            )
+            .environment(\.editorialPalette, palette)
+            .presentationBackground(palette.background)
         }
     }
 

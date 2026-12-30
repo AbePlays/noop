@@ -24,6 +24,9 @@ final class EditorialDataStore: ObservableObject {
     private var sleepsByDay: [String: [CachedSleepSession]] = [:]
     private var demoRawSignals: [String: [SignalKey: Double]] = [:]
     private var demoEventsByDay: [String: [TimelineEvent]] = [:]
+    private var demoJournalEntries: [JournalEntry] = []                   // demo-only check-in overlay
+    private var importedSleepDays: Set<String> = []
+    private var demoImportedSleepDays: Set<String> = []
 
     private static let dayParser: DateFormatter = {
         let f = DateFormatter()
@@ -65,6 +68,9 @@ final class EditorialDataStore: ObservableObject {
             self.rawDays = []
             self.workouts = []
             self.journalEntries = []
+            self.demoJournalEntries = []
+            self.importedSleepDays = []
+            self.demoImportedSleepDays = EditorialSleepDemoData.importedDayKeys(summaries: dataset.summaries)
             self.sleepsByDay = [:]
             let demoNights = EditorialSleepDemoData.generate(summaries: dataset.summaries)
             self.sleepNights = demoNights
@@ -97,6 +103,9 @@ final class EditorialDataStore: ObservableObject {
         self.rawDays = days
         self.workouts = loadedWorkouts
         self.journalEntries = loadedJournal
+        self.demoJournalEntries = []
+        self.importedSleepDays = Set(repo.importedSleep.keys)
+        self.demoImportedSleepDays = []
         self.sleepsByDay = Self.groupSleepsByDay(sleeps)
         self.sleepNights = nights
         self.selectedSleepNightKey = Self.resolveSleepSelection(existing: selectedSleepNightKey, nights: nights)
@@ -300,7 +309,8 @@ final class EditorialDataStore: ObservableObject {
                 sampleText: "12 nights with · 18 nights without",
                 timingText: "next morning",
                 confidenceText: "Building evidence",
-                sentence: "Eating close to bedtime appears associated with shorter sleep the next morning."
+                sentence: "Eating close to bedtime appears associated with shorter sleep the next morning.",
+                question: "Did you eat close to bedtime?"
             )
         }
 
@@ -348,8 +358,14 @@ final class EditorialDataStore: ObservableObject {
             sampleText: "\(effect.effect.nWith) with · \(effect.effect.nWithout) without",
             timingText: effect.leadLagText,
             confidenceText: confidenceText,
-            sentence: effect.sentence()
+            sentence: effect.sentence(),
+            question: effect.behavior
         )
+    }
+
+    /// Journal entries backing the check-in and behavior surfaces (in-memory overlay in demo mode).
+    private var journalSourceEntries: [JournalEntry] {
+        isDemoMode ? demoJournalEntries : journalEntries
     }
 
     // MARK: - Rolling personal baselines & trend series
@@ -410,11 +426,275 @@ final class EditorialDataStore: ObservableObject {
         return values
     }
 
+    // MARK: - Today v3 digest helpers
+
+    private var todayKey: String { Repository.localDayKey(Date()) }
+
+    /// Recovery % for the last `days` days ending on the selected day (oldest -> newest).
+    func recoverySeries(days: Int = 7) -> [Double] {
+        guard !summaries.isEmpty else { return [] }
+        let endIdx = summaries.firstIndex(where: { $0.dayKey == selectedDayKey }) ?? (summaries.count - 1)
+        let slice = Array(summaries[0...endIdx].suffix(max(1, days)))
+        return slice.compactMap { $0.recoveryPct.map(Double.init) }
+    }
+
+    private func sleepNight(forDayKey dayKey: String) -> EditorialSleepNight? {
+        sleepNights.first(where: { $0.dayKey == dayKey })
+    }
+
+    /// Sleep need in minutes for the selected night (falls back to the debt ledger's base need).
+    private func sleepNeedMinutes(forDayKey dayKey: String) -> Double? {
+        if let need = sleepNight(forDayKey: dayKey)?.needMin, need > 0 { return need }
+        if let need = sleepDebt(forDayKey: dayKey)?.needMin, need > 0 { return need }
+        return nil
+    }
+
+    /// Sleep comparison line vs the prior 14-night median (min 4 nights) and sleep need.
+    func sleepComparison(forDayKey dayKey: String) -> String? {
+        let asleep = summaries.first(where: { $0.dayKey == dayKey })?.sleep?.totalMinutes
+            ?? sleepNight(forDayKey: dayKey)?.asleepMin
+        let prior = sleepNights
+            .filter { $0.dayKey < dayKey && $0.asleepMin > 0 }
+            .sorted { $0.dayKey > $1.dayKey }
+            .prefix(14)
+            .map(\.asleepMin)
+        let median = prior.count >= 4 ? EditorialMath.median(Array(prior)) : nil
+        return EditorialTodayNarrative.sleepComparison(
+            asleepMinutes: asleep,
+            medianMinutes: median,
+            needMinutes: sleepNeedMinutes(forDayKey: dayKey)
+        )
+    }
+
+    /// "+ 25m nap" when the day's sleep night has nap asleep time.
+    func napText(forDayKey dayKey: String) -> String? {
+        EditorialTodayNarrative.napText(minutes: sleepNight(forDayKey: dayKey)?.napMin)
+    }
+
+    /// Provenance chip for the night: imported figures first, then HR-only staging.
+    func sleepProvenance(forDayKey dayKey: String) -> EditorialSleepProvenance? {
+        if isDemoMode {
+            return demoImportedSleepDays.contains(dayKey) ? .imported : nil
+        }
+        if importedSleepDays.contains(dayKey) { return .imported }
+        if rawDays.first(where: { $0.day == dayKey })?.sleepHrOnly == true { return .hrOnly }
+        return nil
+    }
+
+    /// Answers already recorded for the check-in questions on `dayKey`.
+    func checkInAnswers(forDayKey dayKey: String) -> [String: Bool] {
+        let entries = journalSourceEntries
+        var answers: [String: Bool] = [:]
+        for question in EditorialCheckInCatalog.questions {
+            if let hit = entries.first(where: { $0.day == dayKey && $0.question == question.question }) {
+                answers[question.question] = hit.answeredYes
+            }
+        }
+        return answers
+    }
+
+    func checkInDigest(forDayKey dayKey: String) -> EditorialCheckInDigest {
+        EditorialCheckInDigest(
+            dayKey: dayKey,
+            questions: EditorialCheckInCatalog.questions,
+            answers: checkInAnswers(forDayKey: dayKey)
+        )
+    }
+
+    /// Calibrating state for the Building pattern card: ticks equal the closest behavior's
+    /// smaller paired sample across lags 0...2 against EffectRanker's 5-day gate.
+    func patternCalibration() -> EditorialPatternCalibration {
+        if isDemoMode {
+            let completed = demoJournalEntries.isEmpty ? 0 : 2
+            return EditorialTodayNarrative.patternCalibration(
+                closestQuestion: "Did you eat close to bedtime?",
+                completed: completed,
+                hasHistory: !demoJournalEntries.isEmpty
+            )
+        }
+        let entries = journalEntries
+        guard !entries.isEmpty, !rawDays.isEmpty else {
+            return EditorialTodayNarrative.patternCalibration(closestQuestion: nil, completed: 0, hasHistory: false)
+        }
+
+        var behaviors: [String: Set<String>] = [:]
+        var controls: [String: Set<String>] = [:]
+        for entry in entries {
+            if entry.answeredYes {
+                behaviors[entry.question, default: []].insert(entry.day)
+            } else {
+                controls[entry.question, default: []].insert(entry.day)
+            }
+        }
+        let recoveryByDay = Dictionary(
+            uniqueKeysWithValues: rawDays.compactMap { day in day.recovery.map { (day.day, $0) } }
+        )
+
+        var bestQuestion: String?
+        var bestPairs = 0
+        var bestAnswers = 0
+        for question in behaviors.keys.sorted() {
+            let with = behaviors[question] ?? []
+            let without = controls[question] ?? []
+            var pairs = 0
+            for lag in 0...2 {
+                let shifted = Self.shiftedOutcome(recoveryByDay, byLag: lag)
+                if let effect = BehaviorInsights.effect(
+                    behaviorDays: with,
+                    controlDays: without,
+                    outcomeByDay: shifted,
+                    behavior: question,
+                    outcome: "Charge"
+                ) {
+                    pairs = max(pairs, min(effect.nWith, effect.nWithout))
+                }
+            }
+            let answers = with.count + without.count
+            let better: Bool
+            if pairs != bestPairs {
+                better = pairs > bestPairs
+            } else if answers != bestAnswers {
+                better = answers > bestAnswers
+            } else if let current = bestQuestion {
+                let order = Self.catalogOrder(question)
+                let currentOrder = Self.catalogOrder(current)
+                better = order < currentOrder || (order == currentOrder && question < current)
+            } else {
+                better = true
+            }
+            if better {
+                bestQuestion = question
+                bestPairs = pairs
+                bestAnswers = answers
+            }
+        }
+
+        let completed = min(EditorialPatternCalibration.targetCheckIns, bestPairs)
+        return EditorialTodayNarrative.patternCalibration(
+            closestQuestion: bestQuestion,
+            completed: completed,
+            hasHistory: true
+        )
+    }
+
+    private static func catalogOrder(_ question: String) -> Int {
+        EditorialCheckInCatalog.questions.firstIndex(where: { $0.question == question }) ?? Int.max
+    }
+
+    private static func shiftedOutcome(_ outcomeByDay: [String: Double], byLag lag: Int) -> [String: Double] {
+        if lag == 0 { return outcomeByDay }
+        var out: [String: Double] = [:]
+        out.reserveCapacity(outcomeByDay.count)
+        for (day, value) in outcomeByDay {
+            if let behaviorKey = EditorialTodayNarrative.shiftDayKey(day, by: -lag) {
+                out[behaviorKey] = value
+            }
+        }
+        return out
+    }
+
+    /// The footer's single activity line: latest workout, else steps, else notes, else nothing.
+    func todaySoFar(forDayKey dayKey: String) -> EditorialTodayActivity {
+        let isToday = dayKey == todayKey
+        if isDemoMode {
+            let events = demoEventsByDay[dayKey] ?? []
+            let baseJournalCount = events.filter { $0.kind == .journal }.count
+            let checkInCount = demoJournalEntries.filter { $0.day == dayKey && $0.answeredYes }.count
+            let noteCount = baseJournalCount + checkInCount
+            if let workout = events.filter({ $0.kind == .workout }).max(by: { $0.sortTimestamp < $1.sortTimestamp }) {
+                return EditorialTodayActivity(
+                    text: Self.demoWorkoutActivity(workout),
+                    noteCount: noteCount,
+                    isMuted: false
+                )
+            }
+            if noteCount > 0 {
+                return EditorialTodayNarrative.notesOnlyActivity(count: noteCount)
+            }
+            return EditorialTodayNarrative.nothingActivity(isToday: isToday)
+        }
+
+        let noteCount = journalEntries.filter { $0.day == dayKey && $0.answeredYes }.count
+        let dayWorkouts = workouts.filter { row in
+            Repository.localDayKey(Date(timeIntervalSince1970: TimeInterval(row.startTs))) == dayKey
+        }
+        if let workout = dayWorkouts.max(by: { $0.startTs < $1.startTs }) {
+            let trimmedNotes = workout.notes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let name = (!trimmedNotes.isEmpty && trimmedNotes.count <= 28) ? trimmedNotes : workout.sport.capitalized
+            let durationMin = (workout.durationS ?? Double(max(0, workout.endTs - workout.startTs))) / 60.0
+            let strain = workout.strain.map { $0 * UnitPrefs.currentEffortDisplayFactor() }
+            return EditorialTodayActivity(
+                text: EditorialTodayNarrative.workoutActivity(name: name, durationMinutes: durationMin, strain: strain),
+                noteCount: noteCount,
+                isMuted: false
+            )
+        }
+        if let day = rawDays.first(where: { $0.day == dayKey }), let steps = day.steps, steps > 0 {
+            return EditorialTodayActivity(
+                text: EditorialTodayNarrative.stepsActivity(steps: steps, activeKcal: day.activeKcalEst),
+                noteCount: noteCount,
+                isMuted: false
+            )
+        }
+        if noteCount > 0 {
+            return EditorialTodayNarrative.notesOnlyActivity(count: noteCount)
+        }
+        return EditorialTodayNarrative.nothingActivity(isToday: isToday)
+    }
+
+    private static func demoWorkoutActivity(_ event: TimelineEvent) -> String {
+        var parts: [String] = ["Workout"]
+        parts.append(contentsOf: event.title.components(separatedBy: " · ").filter { !$0.isEmpty })
+        if let detail = event.detail {
+            for token in detail.components(separatedBy: " · ") {
+                let trimmed = token.trimmingCharacters(in: .whitespaces)
+                guard trimmed.hasSuffix("strain"),
+                      let rawValue = trimmed.split(separator: " ").first.map(String.init) else { continue }
+                let value = rawValue.hasPrefix("+") ? String(rawValue.dropFirst()) : rawValue
+                if !value.isEmpty { parts.append("strain \(value)") }
+            }
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    /// One bundle of derived Today v3 values for the selected day.
+    func todayDigest(forDayKey dayKey: String, behaviorInsight: EditorialBehaviorInsight?) -> EditorialTodayDigest {
+        let isToday = dayKey == todayKey
+        let summary = summaries.first(where: { $0.dayKey == dayKey })
+        let plan = dailyPlan(forDayKey: dayKey)
+        let moved = EditorialTodayNarrative.movedSummary(from: baselines(window: .d14))
+        let sleepMinutes = summary?.sleep?.totalMinutes ?? sleepNight(forDayKey: dayKey)?.asleepMin
+        let why = EditorialTodayNarrative.recoveryWhy(
+            score: summary?.recoveryPct,
+            moved: moved,
+            sleepMinutes: sleepMinutes,
+            sleepNeedMinutes: sleepNeedMinutes(forDayKey: dayKey)
+        )
+        return EditorialTodayDigest(
+            dayKey: dayKey,
+            isToday: isToday,
+            recoverySeries: recoverySeries(days: 7),
+            moved: moved,
+            why: why,
+            sleepComparison: sleepComparison(forDayKey: dayKey),
+            napText: napText(forDayKey: dayKey),
+            sleepProvenance: sleepProvenance(forDayKey: dayKey),
+            strain: EditorialTodayNarrative.strainProgress(
+                strain: summary?.strainDisplay,
+                ceilingText: plan?.strainCeiling
+            ),
+            checkIn: isToday ? checkInDigest(forDayKey: dayKey) : nil,
+            calibration: behaviorInsight == nil ? patternCalibration() : nil,
+            activity: todaySoFar(forDayKey: dayKey)
+        )
+    }
+
     // MARK: - Chronological day timeline
 
     func timelineEvents(for dayKey: String) -> [TimelineEvent] {
         if isDemoMode {
             var events = demoEventsByDay[dayKey] ?? []
+            events.append(contentsOf: demoJournalEvents(for: dayKey))
             events.append(contentsOf: napEvents(for: dayKey))
             return events.sorted { $0.sortTimestamp < $1.sortTimestamp }
         }
@@ -531,6 +811,32 @@ final class EditorialDataStore: ObservableObject {
         return events.sorted { $0.sortTimestamp < $1.sortTimestamp }
     }
 
+    /// Timeline rows for check-in answers recorded in demo mode's in-memory journal overlay.
+    private func demoJournalEvents(for dayKey: String) -> [TimelineEvent] {
+        let entries = demoJournalEntries.filter { $0.day == dayKey && $0.answeredYes }
+        guard !entries.isEmpty else { return [] }
+        let dayStartTs = Self.startOfDayTs(dayKey) ?? Int(Date().timeIntervalSince1970)
+        return entries.enumerated().map { idx, entry in
+            let noteText: String
+            if let notes = entry.notes, !notes.isEmpty {
+                noteText = notes
+            } else {
+                noteText = "Logged to NOOP journal"
+            }
+            return TimelineEvent(
+                id: "journal-\(dayKey)-\(entry.question)",
+                sortTimestamp: dayStartTs + 20 * 3600 + idx,
+                timeLabel: "Log",
+                kind: .journal,
+                title: entry.question,
+                detail: noteText,
+                chips: [],
+                sleepBar: nil,
+                deletableQuestion: entry.question
+            )
+        }
+    }
+
     private func napEvents(for dayKey: String) -> [TimelineEvent] {
         guard let night = sleepNights.first(where: { $0.dayKey == dayKey }) else { return [] }
         return night.naps.map { nap in
@@ -586,6 +892,28 @@ final class EditorialDataStore: ObservableObject {
     func removeJournalEntry(question: String, dayKey: String, repo: Repository) async {
         if isDemoMode {
             demoEventsByDay[dayKey]?.removeAll { $0.deletableQuestion == question }
+            demoJournalEntries.removeAll { $0.day == dayKey && $0.question == question }
+            return
+        }
+        await repo.clearJournalAnswer(day: dayKey, question: question)
+        journalEntries = await repo.journalEntries(days: 120)
+    }
+
+    /// Saves one Yes/No answer from the morning check-in sheet (demo keeps it in an in-memory overlay).
+    func saveCheckInAnswer(question: String, answer: Bool, dayKey: String, repo: Repository) async {
+        if isDemoMode {
+            demoJournalEntries.removeAll { $0.day == dayKey && $0.question == question }
+            demoJournalEntries.append(JournalEntry(day: dayKey, question: question, answeredYes: answer, notes: nil))
+            return
+        }
+        await repo.saveJournalAnswer(day: dayKey, question: question, answeredYes: answer, notes: nil)
+        journalEntries = await repo.journalEntries(days: 120)
+    }
+
+    /// Clears one check-in answer (tri-state: tapping the selected answer again).
+    func clearCheckInAnswer(question: String, dayKey: String, repo: Repository) async {
+        if isDemoMode {
+            demoJournalEntries.removeAll { $0.day == dayKey && $0.question == question }
             return
         }
         await repo.clearJournalAnswer(day: dayKey, question: question)

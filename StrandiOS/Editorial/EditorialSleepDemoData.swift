@@ -59,6 +59,12 @@ enum EditorialSleepDemoData {
         return Array(chronological.reversed())
     }
 
+    /// Day keys whose demo night is an imported summary (mirrors `generate(summaries:)`).
+    static func importedDayKeys(summaries: [DaySummary]) -> Set<String> {
+        guard summaries.count >= 3 else { return [] }
+        return [summaries[summaries.count - 3].dayKey]
+    }
+
     // MARK: - Featured nights (approved mockup)
 
     private static func goodNight(summary: DaySummary, dayKeys: [String]) -> EditorialSleepNight {

@@ -76,6 +76,8 @@ struct EditorialSparkline: View {
     let color: Color
     var lineWidth: CGFloat = 1.4
     var showEndDot: Bool = true
+    /// Optional tint for the end-cap dot (e.g. today's recovery tone); defaults to the line color.
+    var endDotColor: Color? = nil
 
     var body: some View {
         GeometryReader { geo in
@@ -104,14 +106,14 @@ struct EditorialSparkline: View {
 
                     if showEndDot, let last = points.last {
                         Circle()
-                            .fill(color)
+                            .fill(endDotColor ?? color)
                             .frame(width: 4.5, height: 4.5)
                             .position(last)
                     }
                 }
             } else if values.count == 1 {
                 Circle()
-                    .fill(color)
+                    .fill(endDotColor ?? color)
                     .frame(width: 4.5, height: 4.5)
                     .position(x: w / 2, y: h / 2)
             }
