@@ -19,6 +19,7 @@ final class EditorialDataStore: ObservableObject {
     @Published private(set) var selectedSleepNightKey: String? = nil
     @Published private(set) var isLoaded = false
     @Published private(set) var isDemoMode = false
+    @Published private(set) var vo2Max: EditorialVo2MaxSummary?
 
     private var rawDays: [DailyMetric] = []                               // oldest -> newest
     private var sleepsByDay: [String: [CachedSleepSession]] = [:]
@@ -79,6 +80,18 @@ final class EditorialDataStore: ObservableObject {
             if selectedDayKey.isEmpty || !dataset.summaries.contains(where: { $0.dayKey == selectedDayKey }) {
                 selectedDayKey = dataset.summaries.last?.dayKey ?? Repository.localDayKey(Date())
             }
+            let demoHistory = (0..<12).map { index -> Double in
+                44.2 + Double(index) * 0.42
+            }
+            let current = demoHistory.last ?? 48.8
+            let previous = demoHistory.dropLast().last
+            vo2Max = EditorialVo2MaxSummary(
+                currentValue: current,
+                formattedValue: String(format: "%.1f", current),
+                deltaText: previous.map { String(format: "%+.1f vs 4 weeks", current - $0) },
+                history: demoHistory,
+                methodLabel: "Estimated · heart-rate ratio"
+            )
             isLoaded = true
             return
         }
@@ -124,7 +137,46 @@ final class EditorialDataStore: ObservableObject {
         if selectedDayKey.isEmpty || !built.contains(where: { $0.dayKey == selectedDayKey }) {
             selectedDayKey = built.last?.dayKey ?? Repository.localDayKey(Date())
         }
+        await loadVo2Max(from: repo)
         isLoaded = true
+    }
+
+    private func loadVo2Max(from repo: Repository) async {
+        let resolution = await repo.resolvedSeries(
+            key: "vo2max_est",
+            source: "my-whoop",
+            days: 4000,
+            fullHistory: true
+        )
+        let throughSelectedDay = resolution.points
+            .filter { $0.day <= selectedDayKey }
+            .suffix(12)
+        guard let latest = throughSelectedDay.last else {
+            vo2Max = nil
+            return
+        }
+
+        let history = throughSelectedDay.map(\.value)
+        let prior = history.count >= 5 ? history[history.count - 5] : nil
+        let tag = await repo.scoreProvenanceTag(
+            resolvedSource: latest.source,
+            day: latest.day,
+            metricKey: "vo2max_est"
+        )
+        let method: String
+        switch tag {
+        case "nes": method = "Estimated · waist-based NES 2011"
+        case "uth": method = "Estimated · heart-rate ratio Uth 2004"
+        default: method = "Estimated · fitness model"
+        }
+
+        vo2Max = EditorialVo2MaxSummary(
+            currentValue: latest.value,
+            formattedValue: String(format: "%.1f", latest.value),
+            deltaText: prior.map { String(format: "%+.1f vs 4 weeks", latest.value - $0) },
+            history: history,
+            methodLabel: method
+        )
     }
 
     func selectDay(_ dayKey: String) {

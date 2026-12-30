@@ -43,7 +43,7 @@ All custom UI lives in `StrandiOS/Editorial/`:
 | `EditorialDataStore.swift` | Adapter over `Repository` (`days`, `sleeps`, `workoutRows`, `journalEntries`) + native `noop-journal` writes + sleep-night loading/selection |
 | `EditorialComponents.swift` | Hairlines, proportional sleep stage bar, sparklines, IQR range band bar, top bar |
 | `TodayEditorialView.swift` | **Today** — Daylight Monograph (hero verdict, 3×2 tappable grid: HRV, resting HR, strain, respiratory rate, skin-temperature deviation, sleep debt; metric explanations; sleep bar) |
-| `BodyBaselineView.swift` | **Body** — Range Matrix (14-day personal IQR bands with expandable sparklines) |
+| `BodyBaselineView.swift` | **Body** — Estimated VO₂ max card plus the Range Matrix (14-day personal IQR bands with expandable sparklines) |
 | `EditorialSleepModels.swift` | **Sleep** view models, formatting, verdict/vitals derivation, and `EditorialSleepBuilder` over upstream `SleepModel` / `Night` / `Stages` |
 | `EditorialSleepDemoData.swift` | Dummy-mode sleep nights (good / short / imported states + 30-day history) |
 | `EditorialSleepView.swift` | **Sleep** — single-night page (masthead + stepper, hypnogram / imported-totals box, stage ledger, night vitals, 14-night debt ledger, 30-day trend, empty state) |

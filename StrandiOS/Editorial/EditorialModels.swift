@@ -218,6 +218,15 @@ struct PersonalBaseline: Identifiable, Equatable, Sendable {
     var axisMaxLabel: String { EditorialMath.formatAxisTick(axisMax, key: key) }
 }
 
+/// Estimated VO₂ max shown as a slower-moving fitness metric on the Body tab.
+struct EditorialVo2MaxSummary: Equatable, Sendable {
+    let currentValue: Double
+    let formattedValue: String
+    let deltaText: String?
+    let history: [Double]
+    let methodLabel: String
+}
+
 /// A conservative, explainable daily plan derived only from current sleep need, recovery,
 /// sleep debt, and recent respiratory/resting-heart-rate drift.
 struct EditorialDailyPlan: Equatable, Sendable {

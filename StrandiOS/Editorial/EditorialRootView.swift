@@ -116,6 +116,7 @@ struct EditorialRootView: View {
                 BodyBaselineView(
                     summary: store.currentSummary,
                     baselines: store.baselines(window: .d14),
+                    vo2Max: store.vo2Max,
                     expandedSignal: $expandedSignal,
                     onRefresh: refreshAll
                 )
