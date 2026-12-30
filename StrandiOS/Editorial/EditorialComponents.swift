@@ -162,7 +162,7 @@ struct EditorialRangeBandBar: View {
     }
 }
 
-/// Minimal top status bar: strap battery/link state on the left, tone toggle + overflow menu on the right.
+/// Minimal top status bar: strap battery/link state on the left, settings on the right.
 struct EditorialTopBar: View {
     @Environment(\.editorialPalette) private var palette
     let deviceLabel: String
@@ -171,8 +171,6 @@ struct EditorialTopBar: View {
     let isConnected: Bool
     let isSyncing: Bool
     let isDemoMode: Bool
-    let tone: EditorialTone
-    let onToggleTone: () -> Void
     let onSync: () -> Void
     let onOpenDevices: () -> Void
     let onOpenLive: () -> Void
@@ -225,16 +223,6 @@ struct EditorialTopBar: View {
                 .tracking(0.5)
                 .foregroundStyle(palette.mutedInk)
                 .lineLimit(1)
-
-            Button(action: onToggleTone) {
-                Image(systemName: tone == .daylight ? "moon" : "sun.max")
-                    .font(.system(size: 12, weight: .regular))
-                    .foregroundStyle(palette.mutedInk)
-                    .frame(width: 26, height: 26)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(tone == .daylight ? "Switch to Night Ink" : "Switch to Daylight")
 
             Button(action: onOpenSettings) {
                 Image(systemName: "gearshape")

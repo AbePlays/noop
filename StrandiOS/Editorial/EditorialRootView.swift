@@ -63,14 +63,6 @@ struct EditorialRootView: View {
                 isConnected: demoDataEnabled ? true : live.connected,
                 isSyncing: demoDataEnabled ? false : live.backfilling,
                 isDemoMode: demoDataEnabled,
-                tone: tone,
-                onToggleTone: {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        appearanceRaw = (tone == .daylight
-                            ? EditorialAppearance.dark
-                            : EditorialAppearance.light).rawValue
-                    }
-                },
                 onSync: {
                     guard !demoDataEnabled else { return }
                     ble.requestSync(.manual)
