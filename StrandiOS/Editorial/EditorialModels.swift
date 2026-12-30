@@ -81,12 +81,36 @@ enum SignalKey: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// True when higher values generally indicate stronger recovery.
+    /// Direction that is generally favorable, when the signal has a simple direction.
     var higherIsBetter: Bool? {
         switch self {
-        case .hrv, .sleepDuration: return true
-        case .rhr, .respRate: return false
+        case .hrv: return true
+        case .rhr: return false
+        case .sleepDuration, .respRate:
+            return nil
         case .skinTemp, .strain: return nil
+        }
+    }
+
+    var bodyMeaning: String {
+        switch self {
+        case .hrv: return "Variation in timing between heartbeats."
+        case .rhr: return "Heartbeats per minute during a low-activity sleep period."
+        case .sleepDuration: return "Time asleep across the night."
+        case .respRate: return "Breaths per minute while asleep."
+        case .skinTemp: return "Wrist skin-temperature change from your baseline."
+        case .strain: return "Cardiovascular load accumulated through the day."
+        }
+    }
+
+    var bodyDirection: String {
+        switch self {
+        case .hrv: return "Higher often favorable · personal trend matters most"
+        case .rhr: return "Lower often favorable · compare with your usual"
+        case .sleepDuration: return "Closer to your personal need · not simply more"
+        case .respRate: return "No universal better direction · steadiness is useful"
+        case .skinTemp: return "No universal better direction · not core temperature"
+        case .strain: return "No universal better direction · use activity context"
         }
     }
 
