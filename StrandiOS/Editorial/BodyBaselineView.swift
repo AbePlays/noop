@@ -17,10 +17,8 @@ struct BodyBaselineView: View {
             VStack(alignment: .leading, spacing: 0) {
                 header
                 EditorialRule()
-                if let vo2Max {
-                    vo2MaxCard(vo2Max)
-                    EditorialRule()
-                }
+                vo2MaxCard(vo2Max)
+                EditorialRule()
 
                 if baselines.isEmpty {
                     Text("Keep wearing your strap for a few nights to build personal baseline bands.")
@@ -86,12 +84,12 @@ struct BodyBaselineView: View {
         }
     }
 
-    private func vo2MaxCard(_ vo2: EditorialVo2MaxSummary) -> some View {
+    private func vo2MaxCard(_ vo2: EditorialVo2MaxSummary?) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 EditorialKicker(text: "Estimated VO₂ max")
                 Spacer()
-                if let deltaText = vo2.deltaText {
+                if let vo2, let deltaText = vo2.deltaText {
                     Text(deltaText)
                         .font(EditorialType.deltaMono)
                         .foregroundStyle(vo2.history.count >= 5 ? palette.sage : palette.mutedInk)
@@ -99,24 +97,34 @@ struct BodyBaselineView: View {
                 }
             }
 
-            HStack(alignment: .lastTextBaseline, spacing: 4) {
-                Text(vo2.formattedValue)
-                    .font(.system(size: 34, weight: .regular, design: .serif))
-                    .monospacedDigit()
-                    .foregroundStyle(palette.ink)
-                Text("mL/kg/min")
-                    .font(EditorialType.vitalUnit)
+            if let vo2 {
+                HStack(alignment: .lastTextBaseline, spacing: 4) {
+                    Text(vo2.formattedValue)
+                        .font(.system(size: 34, weight: .regular, design: .serif))
+                        .monospacedDigit()
+                        .foregroundStyle(palette.ink)
+                    Text("mL/kg/min")
+                        .font(EditorialType.vitalUnit)
+                        .foregroundStyle(palette.mutedInk)
+                }
+
+                if vo2.history.count >= 2 {
+                    EditorialSparkline(values: vo2.history, color: palette.sage, lineWidth: 1.5)
+                        .frame(height: 36)
+                }
+
+                Text(vo2.methodLabel)
+                    .font(EditorialType.scaleMono)
                     .foregroundStyle(palette.mutedInk)
+            } else {
+                Text("Being evaluated")
+                    .font(EditorialType.rowTitle)
+                    .foregroundStyle(palette.ink)
+                Text("Needs age and sex in your profile, plus resting-heart-rate data from at least 4 of the last 7 nights.")
+                    .font(EditorialType.caption)
+                    .foregroundStyle(palette.mutedInk)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-
-            if vo2.history.count >= 2 {
-                EditorialSparkline(values: vo2.history, color: palette.sage, lineWidth: 1.5)
-                    .frame(height: 36)
-            }
-
-            Text(vo2.methodLabel)
-                .font(EditorialType.scaleMono)
-                .foregroundStyle(palette.mutedInk)
         }
         .padding(.horizontal, EditorialLayout.horizontalInset)
         .padding(.vertical, 16)
