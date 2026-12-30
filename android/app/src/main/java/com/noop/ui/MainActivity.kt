@@ -1452,6 +1452,18 @@ object NoopPrefs {
         of(context).edit().putBoolean(KEY_SLEEP_WEAR_RESCORE_DONE, true).apply()
     }
 
+    /** One-shot full-history rescore for the HR-gated onset trim: nights stored before the trim
+     *  existed keep their old (still-awake) onset until the shared full-history pass re-derives them
+     *  from raw streams. Set only after the pass succeeds so a cancelled/failed pass retries next launch. */
+    const val KEY_SLEEP_ONSET_RESCORE_DONE = "intelligence.sleepOnsetTrimRescore.v1.done"
+
+    fun sleepOnsetRescoreDone(context: Context): Boolean =
+        of(context).getBoolean(KEY_SLEEP_ONSET_RESCORE_DONE, false)
+
+    fun setSleepOnsetRescoreDone(context: Context) {
+        of(context).edit().putBoolean(KEY_SLEEP_ONSET_RESCORE_DONE, true).apply()
+    }
+
     /** Whether the one-shot #547 implausible-timestamp heal has run. Set true once it completes so the
      *  on-upgrade purge of bad-strap-clock rows (far-past / future-dated) never re-runs. Re-running is
      *  harmless (the deletes are idempotent), but the flag avoids the work on every launch. */

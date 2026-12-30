@@ -15,6 +15,7 @@ final class SleepWearHistoryRepairTests: XCTestCase {
             "profile.stepsCalibrationConfidence", "profile.stepsCalibrationManual",
             "profile.stepsManualCoefficient", "profile.stepsHasBankedMotion",
             IntelligenceEngine.effortRescoreFlagKey, IntelligenceEngine.sleepWearRescoreFlagKey,
+            IntelligenceEngine.sleepOnsetRescoreFlagKey,
             "noop.analyzeWatermark", "analyzeRecent.stepsMotionCache.v1",
             "noop.hrvBaselineEpoch", "noop.recoveryBaselineEpoch", UnitPrefs.hrvWindowKey,
             RescoreBackgroundScheduler.owedKey, RescoreBackgroundScheduler.owedTokenKey,
@@ -40,6 +41,11 @@ final class SleepWearHistoryRepairTests: XCTestCase {
         XCTAssertTrue(IntelligenceEngine.historyRepairIsPending(effortDone: true, sleepWearDone: false))
         XCTAssertTrue(IntelligenceEngine.historyRepairIsPending(effortDone: false, sleepWearDone: true))
         XCTAssertFalse(IntelligenceEngine.historyRepairIsPending(effortDone: true, sleepWearDone: true))
+        // The onset-trim full-history pass is a third pending flag on the same shared repair.
+        XCTAssertTrue(IntelligenceEngine.historyRepairIsPending(effortDone: true, sleepWearDone: true,
+                                                                sleepOnsetDone: false))
+        XCTAssertFalse(IntelligenceEngine.historyRepairIsPending(effortDone: true, sleepWearDone: true,
+                                                                 sleepOnsetDone: true))
     }
 
     func testRepairsOlderThan21DaysPersistsAndRunsOnlyOnce() async throws {
@@ -112,6 +118,7 @@ final class SleepWearHistoryRepairTests: XCTestCase {
             // Assert before yielding to the queued pass: only the repair itself may mark its flags.
             XCTAssertTrue(UserDefaults.standard.bool(forKey: IntelligenceEngine.sleepWearRescoreFlagKey))
             XCTAssertTrue(UserDefaults.standard.bool(forKey: IntelligenceEngine.effortRescoreFlagKey))
+            XCTAssertTrue(UserDefaults.standard.bool(forKey: IntelligenceEngine.sleepOnsetRescoreFlagKey))
             if queueForcedRescore {
                 await queuedCall?.value
                 XCTAssertTrue(queuedWasObserved, "The forced update must actually overlap the repair")
@@ -147,6 +154,7 @@ final class SleepWearHistoryRepairTests: XCTestCase {
             await engine.runSleepWearRescoreIfNeeded(historyDays: 40)
             XCTAssertFalse(UserDefaults.standard.bool(forKey: IntelligenceEngine.sleepWearRescoreFlagKey))
             XCTAssertFalse(UserDefaults.standard.bool(forKey: IntelligenceEngine.effortRescoreFlagKey))
+            XCTAssertFalse(UserDefaults.standard.bool(forKey: IntelligenceEngine.sleepOnsetRescoreFlagKey))
             engine.computing = false
             let task = Task { @MainActor in
                 await Task.yield()
@@ -155,6 +163,7 @@ final class SleepWearHistoryRepairTests: XCTestCase {
             task.cancel()
             await task.value
             XCTAssertFalse(UserDefaults.standard.bool(forKey: IntelligenceEngine.sleepWearRescoreFlagKey))
+            XCTAssertFalse(UserDefaults.standard.bool(forKey: IntelligenceEngine.sleepOnsetRescoreFlagKey))
         }
     }
 }

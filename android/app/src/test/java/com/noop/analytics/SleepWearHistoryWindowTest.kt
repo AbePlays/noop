@@ -12,6 +12,11 @@ class SleepWearHistoryWindowTest {
         assertTrue(IntelligencePersistence.historyRepairIsPending(effortDone = true, sleepWearDone = false))
         assertTrue(IntelligencePersistence.historyRepairIsPending(effortDone = false, sleepWearDone = true))
         assertFalse(IntelligencePersistence.historyRepairIsPending(effortDone = true, sleepWearDone = true))
+        // The onset-trim full-history pass is a third pending flag on the same shared repair.
+        assertTrue(IntelligencePersistence.historyRepairIsPending(
+            effortDone = true, sleepWearDone = true, sleepOnsetDone = false))
+        assertFalse(IntelligencePersistence.historyRepairIsPending(
+            effortDone = true, sleepWearDone = true, sleepOnsetDone = true))
     }
 
     @Test fun repairNeverWidensWritesAcrossUnscoredHistory() {

@@ -1212,6 +1212,10 @@ object IntelligenceEngine {
                 useSleepStagerV2 = useExperimentalSleepV2,
                 // #364 follow-up: same threading for the motion-aware wake refinement post-pass.
                 useMotionAwareWake = useMotionAwareWake,
+                // HR-gated onset trim: always on for the shipped scoring path (not a user toggle) so a
+                // still-awake lead-in stops being reported as bedtime. Pure-function callers keep the
+                // byte-identical default; see SleepStager.trimAwakeOnsetStart.
+                trimAwakeOnset = true,
                 // #804 Fix A: the owner's own device-provided hypnogram (empty for WHOOP/non-ring days).
                 providedSleep = providedSleep,
                 // Sleep & Rest test mode (Test Centre E5): thread the trace sink straight through. null (the

@@ -429,6 +429,12 @@ object AnalyticsEngine {
         // flag. Default false keeps every pure-function caller/test byte-identical; IntelligenceEngine
         // threads PuffinExperiment.from(context).motionAwareWake. Mirrors Swift.
         useMotionAwareWake: Boolean = false,
+        // Still-but-awake onset trim (opt-in; default false keeps every pure-function caller/test
+        // byte-identical). When true, [SleepStager.detectSleep] walks each accepted run's START forward to
+        // the first sustained window where HR has settled to the night's own sleeping level, so a
+        // still-awake lead-in (lying in bed watching a film) is not reported as bedtime. IntelligenceEngine
+        // threads `true` (not a user toggle). Mirrors Swift.
+        trimAwakeOnset: Boolean = false,
         // Caller-supplied, already-staged sessions to fold in ALONGSIDE the motion detector's — the day
         // owner's OWN device-provided hypnogram (an Oura ring's SleepNet night, #773), reconstructed via
         // [sleepSessionFromProvided]. The fix for #804: a ring sends no gravity vector, so detectSleep stages
@@ -477,6 +483,7 @@ object AnalyticsEngine {
             hr = hr, rr = rr, resp = resp, gravity = gravity, tzOffsetSeconds = tzOffsetSeconds,
             wristOff = wristOff, bandSleepState = bandSleepState,
             useSleepStagerV2 = useSleepStagerV2,
+            trimAwakeOnset = trimAwakeOnset,
             traceSink = traceSink,
         )
         // Motion-aware wake refinement (#364 follow-up) runs AFTER V1/V2 staging, over every detected

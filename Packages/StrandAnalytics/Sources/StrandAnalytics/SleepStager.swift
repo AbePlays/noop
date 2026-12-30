@@ -946,6 +946,104 @@ public enum SleepStager {
         return medHR <= effBaseline * mult
     }
 
+    // MARK: - HR-gated onset trimming (still-but-awake lead-in)
+
+    // A gravity sleep run opens the moment the wrist goes still, which is also what lying in bed
+    // awake looks like (watching a film, reading, scrolling). The whole-run HR-confirm gate checks
+    // the run's MEDIAN, so a long still-awake lead-in passes once real sleep follows, and the
+    // still-awake start is reported as bedtime. When `trimAwakeOnset` is enabled, each accepted run
+    // walks its START forward to the first point where HR has settled to the night's own sleeping
+    // level and STAYS there. Opt-in at the pure-function boundary (default false keeps existing
+    // callers/tests byte-identical); the shipped analyzeDay call site enables it.
+
+    /// Threshold above the night's own sleeping reference: a sustained median HR at or below
+    /// `reference × this` counts as settled. The reference is a LOW quantile of the run's 5-min
+    /// bin means (not the absolute lowest bin), so one deep-sleep dip does not drag it down, and
+    /// the band is relative to the run itself so an elevated-HR night (supplement / fever / alcohol)
+    /// is not trimmed against a daytime baseline it never reaches. 1.10 mirrors the ~10% pre-sleep
+    /// to sleep HR fall seen at normal sleep onset.
+    public static let onsetTrimRestingMult: Double = 1.10
+    /// Quantile (integer percent, floor-indexed) of the run's 5-min bin means used as the sleeping
+    /// reference. Low enough to sit in the sleep cluster as long as roughly a fifth of the run is
+    /// sleep; a mostly-awake block (less sleep than that) leaves the reference in the awake cluster,
+    /// so no trim fires and the run is handled by the existing gates as before (conservative).
+    public static let onsetTrimReferencePct: Int = 20
+    /// HR must stay at or below the threshold for this many seconds before onset is declared.
+    public static let onsetTrimPersistS: Int = 900
+    /// A trim must move onset at least this far; a smaller shift is noise and is left alone.
+    public static let onsetTrimMinLeadS: Int = 300
+    /// Minimum HR samples inside a sustained window for its median to be trusted.
+    public static let onsetTrimMinWindowSamples: Int = 10
+
+    /// Sleeping-HR reference for `[start, end]`: the `onsetTrimReferencePct`-th percentile (floor
+    /// index) of the same 5-min tumbling bin means `sessionRestingHR` builds. Gated bins (enough
+    /// samples, plausible mean) are used when there are any, else all bins; nil with fewer than 3
+    /// bins (too little HR to judge). Pure + deterministic. Mirrors Kotlin `sleepHRReference`.
+    static func sleepHRReference(start: Int, end: Int, hr: [HRSample]) -> Double? {
+        let seg = hr.filter { $0.ts >= start && $0.ts <= end }
+        guard !seg.isEmpty else { return nil }
+        let windowS = 5 * 60
+        var gated: [Double] = []
+        var all: [Double] = []
+        var t = start
+        repeat {
+            let isFinal = t + windowS >= end
+            let win = seg.filter { $0.ts >= t && (isFinal || $0.ts < t + windowS) }
+            if !win.isEmpty {
+                let mean = Double(win.reduce(0) { $0 + $1.bpm }) / Double(win.count)
+                all.append(mean)
+                if win.count >= rhrMinBinSamples && mean >= rhrMinPlausibleBpm { gated.append(mean) }
+            }
+            t += windowS
+        } while t < end
+        let bins = (gated.isEmpty ? all : gated).sorted()
+        guard bins.count >= 3 else { return nil }
+        let idx = (bins.count - 1) * onsetTrimReferencePct / 100
+        return bins[idx]
+    }
+
+    /// First timestamp at which HR has settled to the run's sleeping level and STAYS there: the
+    /// median of per-minute median HR over the next `onsetTrimPersistS` seconds is at or below
+    /// `sleepHRReference × onsetTrimRestingMult`, with at least `onsetTrimMinWindowSamples` HR
+    /// samples in the window. Scans from `p.start` in one-minute steps (minute buckets aligned to
+    /// `p.start`, half-open `[start, end)`); returns nil when no sustained settled window exists
+    /// (an elevated/flat night with no dip to anchor to) or HR is too sparse. The caller applies the
+    /// minimum-lead and minimum-duration rules. Pure + deterministic.
+    /// Mirrors Kotlin `trimAwakeOnsetStart`.
+    static func trimAwakeOnsetStart(_ p: Period, hr: [HRSample]) -> Int? {
+        let persistMin = onsetTrimPersistS / 60
+        let spanMin = (p.end - p.start) / 60
+        guard spanMin > persistMin else { return nil }
+        let seg = hr.filter { $0.ts >= p.start && $0.ts < p.end }
+        guard seg.count >= hrRefineMinSamples,
+              let ref = sleepHRReference(start: p.start, end: p.end, hr: seg) else { return nil }
+        let threshold = ref * onsetTrimRestingMult
+        var buckets = [[Double]](repeating: [], count: spanMin)
+        for s in seg {
+            let i = Int((s.ts - p.start) / 60)
+            if i >= 0 && i < spanMin { buckets[i].append(Double(s.bpm)) }
+        }
+        var minuteMed = [Double?](repeating: nil, count: spanMin)
+        for i in 0..<spanMin where !buckets[i].isEmpty {
+            minuteMed[i] = HRVAnalyzer.median(buckets[i])
+        }
+        var k = 0
+        while k + persistMin <= spanMin {
+            var win: [Double] = []
+            var samples = 0
+            for m in k..<(k + persistMin) {
+                if let v = minuteMed[m] { win.append(v) }
+                samples += buckets[m].count
+            }
+            if samples >= onsetTrimMinWindowSamples, !win.isEmpty,
+               HRVAnalyzer.median(win) <= threshold {
+                return p.start + k * 60
+            }
+            k += 1
+        }
+        return nil
+    }
+
     // MARK: - Motion-corroborated wake (elevated-but-flat-HR nights)
 
     // Both stagers call "wake" primarily off HR / HR-variability, and the HR-led session confirmation
@@ -1319,6 +1417,10 @@ public enum SleepStager {
     /// (`adaptiveOvernightHRBaseline`), used by `confirmSleepWithHR` in place of the day-median so a supplement /
     /// fitness era self-calibrates the sleep band. Default nil keeps the day-median (byte-identical to before);
     /// the live call site can thread a value derived from the trailing sleep history.
+    /// `trimAwakeOnset` (still-but-awake onset trim): when true, each accepted run walks its START forward to
+    /// the first sustained window where HR has settled to the night's own sleeping level (`trimAwakeOnsetStart`),
+    /// so a still-awake lead-in (lying in bed watching a film) is not reported as bedtime. Default false keeps
+    /// pure-function callers/tests byte-identical; the shipped analyzeDay call site enables it.
     public static func detectSleep(hr: [HRSample] = [],
                                    rr: [RRInterval] = [],
                                    resp: [RespSample] = [],
@@ -1328,6 +1430,7 @@ public enum SleepStager {
                                    bandSleepState: [(ts: Int, state: Int)] = [],
                                    useSleepStagerV2: Bool = false,
                                    sleepHRBaseline: Double? = nil,
+                                   trimAwakeOnset: Bool = false,
                                    traceSink: ((String) -> Void)? = nil) -> [SleepSession] {
         // Sleep & Rest test mode only: when a trace is requested we MUST run the live ladder, not a
         // memoized result, so each gate verdict is emitted for THIS night. The trace is side-effect-
@@ -1338,7 +1441,8 @@ public enum SleepStager {
             return detectSleepUncached(hr: hr, rr: rr, resp: resp, gravity: gravity,
                                        tzOffsetSeconds: tzOffsetSeconds, wristOff: wristOff,
                                        bandSleepState: bandSleepState, useSleepStagerV2: useSleepStagerV2,
-                                       sleepHRBaseline: sleepHRBaseline, traceSink: traceSink)
+                                       sleepHRBaseline: sleepHRBaseline, trimAwakeOnset: trimAwakeOnset,
+                                       traceSink: traceSink)
         }
         // v7.0.2 perf (#707): the single heaviest analytics call — it sorts the dense full-day gravity
         // stream (~tens of thousands of samples for a worn day), builds the gravity-delta/still spine, and
@@ -1360,12 +1464,14 @@ public enum SleepStager {
             wristOff: StreamFingerprint.of(wristOff, ts: { $0.start }, quant: { $0.end }),
             band: StreamFingerprint.of(bandSleepState, ts: { $0.ts }, quant: { $0.state }),
             v2: useSleepStagerV2,
-            sleepHRBaseline: sleepHRBaseline)
+            sleepHRBaseline: sleepHRBaseline,
+            trimOnset: trimAwakeOnset)
         return detectSleepCache.value(key) {
             detectSleepUncached(hr: hr, rr: rr, resp: resp, gravity: gravity,
                                 tzOffsetSeconds: tzOffsetSeconds, wristOff: wristOff,
                                 bandSleepState: bandSleepState, useSleepStagerV2: useSleepStagerV2,
-                                sleepHRBaseline: sleepHRBaseline, traceSink: nil)
+                                sleepHRBaseline: sleepHRBaseline, trimAwakeOnset: trimAwakeOnset,
+                                traceSink: nil)
         }
     }
 
@@ -1376,6 +1482,7 @@ public enum SleepStager {
         let wristOff: StreamFingerprint; let band: StreamFingerprint
         let v2: Bool
         let sleepHRBaseline: Double?
+        let trimOnset: Bool
     }
     /// ≈ the number of distinct days in a scoring window; FIFO-evicted, holds only small session arrays.
     private static let detectSleepCache = AnalyticsMemoCache<DetectKey, [SleepSession]>(capacity: 40)
@@ -1390,6 +1497,7 @@ public enum SleepStager {
                                             bandSleepState: [(ts: Int, state: Int)],
                                             useSleepStagerV2: Bool,
                                             sleepHRBaseline: Double? = nil,
+                                            trimAwakeOnset: Bool = false,
                                             traceSink: ((String) -> Void)? = nil) -> [SleepSession] {
         let grav = gravity.sorted { $0.ts < $1.ts }
         if grav.count < 2 { return [] }
@@ -1552,6 +1660,30 @@ public enum SleepStager {
                     verdict: .dropped, gate: "offWrist",
                     detail: "offWristFrac=\(round2(offFrac)) max=\(maxOffWristSleepFraction)"))
                 continue
+            }
+            // HR-gated onset trim (still-but-awake lead-in, opt-in): gravity stillness opens a run,
+            // but lying in bed watching a film is also still. When HR has not settled to the night's
+            // own sleeping level at the run's start, move onset to the first sustained settled window
+            // (`trimAwakeOnsetStart`). The trim is minimum-lead-gated; a remainder at or below the
+            // min-sleep floor is dropped (the block was nearly all still-awake). Chain continuity and
+            // the daytime/morning guards below all read the TRIMMED onset, so they judge where the
+            // accepted sleep actually begins. `spanMin` above stays the original run span for the
+            // earlier gate traces; the onsetTrim line carries the full before/after.
+            var p = p
+            let origStart = p.start
+            if trimAwakeOnset, let settled = trimAwakeOnsetStart(p, hr: hrS),
+               settled - origStart >= onsetTrimMinLeadS {
+                p.start = settled
+                if p.end - p.start <= minSleepS {
+                    minSleepDrops += 1
+                    traceSink?(GateTrace.runLine(index: runIndex, startTs: origStart, endTs: p.end,
+                        verdict: .dropped, gate: "onsetTrimMinSleep",
+                        detail: "origStart=\(origStart) newStart=\(settled) trimmedMin=\((settled - origStart) / 60) remainingMin=\((p.end - settled) / 60)"))
+                    continue
+                }
+                traceSink?(GateTrace.runLine(index: runIndex, startTs: origStart, endTs: p.end,
+                    verdict: .kept, gate: "onsetTrim",
+                    detail: "origStart=\(origStart) newStart=\(settled) trimmedMin=\((settled - origStart) / 60)"))
             }
             // Daytime false-sleep guard (#90): a window centered in the local daytime band
             // must clear a stricter bar (≥daytimeMinSleepMin AND a real resting-HR dip).

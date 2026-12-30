@@ -674,10 +674,16 @@ final class IntelligenceEngine: ObservableObject {
     /// Cached-only days are preserved, changing the old Effort-only repair from broad-window writes to
     /// writes only for days that were recomputed.
     static let sleepWearRescoreFlagKey = "intelligence.sleepWearRescore.v1.done"
+    /// One-shot full-history rescore for the HR-gated onset trim: nights already stored before the
+    /// trim existed keep their old (still-awake) onset until the full-history pass re-derives them
+    /// from raw streams. Edited/dismissed/imported nights stay protected exactly as in the other
+    /// repairs. Set only after the shared pass succeeds, so a cancelled/failed pass retries next launch.
+    static let sleepOnsetRescoreFlagKey = "intelligence.sleepOnsetTrimRescore.v1.done"
     private var sleepWearRescoreRunning = false
 
-    static func historyRepairIsPending(effortDone: Bool, sleepWearDone: Bool) -> Bool {
-        !effortDone || !sleepWearDone
+    static func historyRepairIsPending(effortDone: Bool, sleepWearDone: Bool,
+                                       sleepOnsetDone: Bool = true) -> Bool {
+        !effortDone || !sleepWearDone || !sleepOnsetDone
     }
 
     func runSleepWearRescoreIfNeeded(historyDays: Int = 4000) async {
@@ -687,7 +693,8 @@ final class IntelligenceEngine: ObservableObject {
     private func runHistoryRepairIfNeeded(historyDays: Int) async {
         guard Self.historyRepairIsPending(
                   effortDone: UserDefaults.standard.bool(forKey: Self.effortRescoreFlagKey),
-                  sleepWearDone: UserDefaults.standard.bool(forKey: Self.sleepWearRescoreFlagKey)),
+                  sleepWearDone: UserDefaults.standard.bool(forKey: Self.sleepWearRescoreFlagKey),
+                  sleepOnsetDone: UserDefaults.standard.bool(forKey: Self.sleepOnsetRescoreFlagKey)),
               !sleepWearRescoreRunning, !computing, !Task.isCancelled,
               !RescoreBackgroundScheduler.isBackgrounded else { return }
         // Launch and scene activation can overlap while the store handle is being awaited.
@@ -697,6 +704,7 @@ final class IntelligenceEngine: ObservableObject {
                             preserveUnscoredHistory: true) {
             UserDefaults.standard.set(true, forKey: Self.effortRescoreFlagKey)
             UserDefaults.standard.set(true, forKey: Self.sleepWearRescoreFlagKey)
+            UserDefaults.standard.set(true, forKey: Self.sleepOnsetRescoreFlagKey)
         }
     }
 
@@ -1543,6 +1551,11 @@ final class IntelligenceEngine: ObservableObject {
                                                      // #364 follow-up: same threading for the motion-aware wake
                                                      // refinement post-pass.
                                                      useMotionAwareWake: useMotionAwareWake,
+                                                     // HR-gated onset trim: always on for the shipped scoring path
+                                                     // (not a user toggle) so a still-awake lead-in stops being
+                                                     // reported as bedtime. Pure-function callers keep the
+                                                     // byte-identical default; see `SleepStager.trimAwakeOnsetStart`.
+                                                     trimAwakeOnset: true,
                                                      // #804 Fix A: the owner's own device-provided hypnogram
                                                      // (empty for WHOOP / non-ring days → default path).
                                                      providedSleep: providedSleep,

@@ -1122,6 +1122,111 @@ object SleepStager {
         return medHR <= effBaseline * mult
     }
 
+    // ── HR-gated onset trimming (still-but-awake lead-in) ────────────────────────────────────────
+
+    // A gravity sleep run opens the moment the wrist goes still, which is also what lying in bed
+    // awake looks like (watching a film, reading, scrolling). The whole-run HR-confirm gate checks
+    // the run's MEDIAN, so a long still-awake lead-in passes once real sleep follows, and the
+    // still-awake start is reported as bedtime. When [trimAwakeOnset] is enabled, each accepted run
+    // walks its START forward to the first point where HR has settled to the night's own sleeping
+    // level and STAYS there. Opt-in at the pure-function boundary (default false keeps existing
+    // callers/tests byte-identical); the shipped analyzeDay call site enables it. Mirrors Swift.
+
+    /** Threshold above the night's own sleeping reference: a sustained median HR at or below
+     *  `reference × this` counts as settled. The reference is a LOW quantile of the run's 5-min
+     *  bin means (not the absolute lowest bin), so one deep-sleep dip does not drag it down, and
+     *  the band is relative to the run itself so an elevated-HR night (supplement / fever / alcohol)
+     *  is not trimmed against a daytime baseline it never reaches. Mirrors Swift [onsetTrimRestingMult]. */
+    const val onsetTrimRestingMult: Double = 1.10
+
+    /** Quantile (integer percent, floor-indexed) of the run's 5-min bin means used as the sleeping
+     *  reference. Low enough to sit in the sleep cluster as long as roughly a fifth of the run is
+     *  sleep; a mostly-awake block (less sleep than that) leaves the reference in the awake cluster,
+     *  so no trim fires and the run is handled by the existing gates as before (conservative). */
+    const val onsetTrimReferencePct: Int = 20
+
+    /** HR must stay at or below the threshold for this many seconds before onset is declared. */
+    const val onsetTrimPersistS: Int = 900
+
+    /** A trim must move onset at least this far; a smaller shift is noise and is left alone. */
+    const val onsetTrimMinLeadS: Int = 300
+
+    /** Minimum HR samples inside a sustained window for its median to be trusted. */
+    const val onsetTrimMinWindowSamples: Int = 10
+
+    /**
+     * Sleeping-HR reference for `[start, end]`: the [onsetTrimReferencePct]-th percentile (floor index)
+     * of the same 5-min tumbling bin means [sessionRestingHR] builds. Gated bins (enough samples,
+     * plausible mean) are used when there are any, else all bins; null with fewer than 3 bins (too
+     * little HR to judge). Pure + deterministic. Mirrors Swift `sleepHRReference`.
+     */
+    internal fun sleepHRReference(start: Long, end: Long, hr: List<HrSample>): Double? {
+        val seg = hr.filter { it.ts in start..end }
+        if (seg.isEmpty()) return null
+        val windowS = 5 * 60L
+        val gated = ArrayList<Double>()
+        val all = ArrayList<Double>()
+        var t = start
+        do {
+            val isFinal = t + windowS >= end
+            val win = seg.filter { it.ts >= t && (isFinal || it.ts < t + windowS) }
+            if (win.isNotEmpty()) {
+                val mean = win.sumOf { it.bpm }.toDouble() / win.size.toDouble()
+                all.add(mean)
+                if (win.size >= rhrMinBinSamples && mean >= rhrMinPlausibleBpm) gated.add(mean)
+            }
+            t += windowS
+        } while (t < end)
+        val bins = (if (gated.isEmpty()) all else gated).sorted()
+        if (bins.size < 3) return null
+        val idx = (bins.size - 1) * onsetTrimReferencePct / 100
+        return bins[idx]
+    }
+
+    /**
+     * First timestamp at which HR has settled to the run's sleeping level and STAYS there: the median
+     * of per-minute median HR over the next [onsetTrimPersistS] seconds is at or below
+     * `sleepHRReference × onsetTrimRestingMult`, with at least [onsetTrimMinWindowSamples] HR samples
+     * in the window. Scans from `p.start` in one-minute steps (minute buckets aligned to `p.start`,
+     * half-open `[start, end)`); returns null when no sustained settled window exists (an elevated/flat
+     * night with no dip to anchor to) or HR is too sparse. The caller applies the minimum-lead and
+     * minimum-duration rules. Pure + deterministic. Mirrors Swift `trimAwakeOnsetStart`.
+     */
+    internal fun trimAwakeOnsetStart(p: Period, hr: List<HrSample>): Long? {
+        val persistMin = onsetTrimPersistS / 60
+        val spanMin = ((p.end - p.start) / 60).toInt()
+        if (spanMin <= persistMin) return null
+        val seg = hr.filter { it.ts >= p.start && it.ts < p.end }
+        if (seg.size < hrRefineMinSamples) return null
+        val ref = sleepHRReference(p.start, p.end, seg) ?: return null
+        val threshold = ref * onsetTrimRestingMult
+        val buckets = Array(spanMin) { ArrayList<Double>() }
+        for (s in seg) {
+            val i = ((s.ts - p.start) / 60).toInt()
+            if (i in 0 until spanMin) buckets[i].add(s.bpm.toDouble())
+        }
+        val minuteMed = arrayOfNulls<Double>(spanMin)
+        for (i in 0 until spanMin) {
+            if (buckets[i].isNotEmpty()) minuteMed[i] = HrvAnalyzer.median(buckets[i])
+        }
+        var k = 0
+        while (k + persistMin <= spanMin) {
+            val win = ArrayList<Double>()
+            var samples = 0
+            for (m in k until (k + persistMin)) {
+                minuteMed[m]?.let { win.add(it) }
+                samples += buckets[m].size
+            }
+            if (samples >= onsetTrimMinWindowSamples && win.isNotEmpty() &&
+                HrvAnalyzer.median(win) <= threshold
+            ) {
+                return p.start + k * 60L
+            }
+            k += 1
+        }
+        return null
+    }
+
     /**
      * True when `[p.start, p.end)` is DEEPLY motion-quiescent: at least [quiescentStableFrac] of the minutes
      * that carry enough gravity to judge are posture-stable (per-minute variance < [quiescentPostureVarG2]),
@@ -1447,7 +1552,7 @@ object SleepStager {
     private data class DetectKey(
         val grav: Long, val hr: Long, val rr: Long, val resp: Long,
         val tz: Long, val wristOff: Long, val band: Long, val v2: Boolean,
-        val sleepHRBaseline: Double?,
+        val sleepHRBaseline: Double?, val trimOnset: Boolean,
     )
 
     /** Bound ≈ the distinct days of a scoring window (matches the Swift detectSleepCache capacity, 40).
@@ -1524,6 +1629,12 @@ object SleepStager {
         // (byte-identical when unset); the live call site can thread a value derived from the trailing sleep
         // history. Folded into the memo key so a changed band re-keys. Mirrors Swift.
         sleepHRBaseline: Double? = null,
+        // HR-gated onset trim (still-but-awake lead-in): when true, each accepted run walks its START
+        // forward to the first sustained window where HR has settled to the night's own sleeping level
+        // ([trimAwakeOnsetStart]), so a still-awake lead-in (lying in bed watching a film) is not
+        // reported as bedtime. Default false keeps pure-function callers/tests byte-identical; the
+        // shipped analyzeDay call site enables it. Mirrors Swift.
+        trimAwakeOnset: Boolean = false,
         // Sleep & Rest test mode (E10): when non-null, each candidate run emits ONE gate verdict line
         // and the sparse-gravity bridge records its result. Side-effect-only; the returned list is
         // byte-identical to the untraced call. Default null = no work, byte-identical. Mirrors Swift.
@@ -1535,7 +1646,7 @@ object SleepStager {
         // Swift detectSleep traceSink bypass (#707).
         if (traceSink != null) {
             return detectSleepUncached(hr, rr, resp, gravity, tzOffsetSeconds, wristOff,
-                bandSleepState, useSleepStagerV2, sleepHRBaseline, traceSink)
+                bandSleepState, useSleepStagerV2, sleepHRBaseline, trimAwakeOnset, traceSink)
         }
         val key = DetectKey(
             // Fold the three gravity axes SEPARATELY (raw IEEE-754 bits, like StagerCache.fingerprint)
@@ -1557,13 +1668,14 @@ object SleepStager {
             band = streamFingerprint(bandSleepState, { it.first }) { it.second.toLong() },
             v2 = useSleepStagerV2,
             sleepHRBaseline = sleepHRBaseline,
+            trimOnset = trimAwakeOnset,
         )
         synchronized(detectCacheLock) { detectCache[key] }?.let { return copyDetected(it) }
         // Compute OUTSIDE the lock (the Swift AnalyticsMemoCache does the same): a slow night never
         // serialises another thread's lookup, and a racing duplicate compute just overwrites the entry
         // with an identical value — benign, the function is deterministic.
         val sessions = detectSleepUncached(hr, rr, resp, gravity, tzOffsetSeconds, wristOff,
-            bandSleepState, useSleepStagerV2, sleepHRBaseline, null)
+            bandSleepState, useSleepStagerV2, sleepHRBaseline, trimAwakeOnset, null)
         synchronized(detectCacheLock) { detectCache[key] = copyDetected(sessions) }
         return sessions
     }
@@ -1580,6 +1692,7 @@ object SleepStager {
         bandSleepState: List<Pair<Long, Int>>,
         useSleepStagerV2: Boolean,
         sleepHRBaseline: Double?,
+        trimAwakeOnset: Boolean,
         traceSink: ((String) -> Unit)?,
     ): List<DetectedSleep> {
         val grav = gravity.sortedBy { it.ts }
@@ -1736,53 +1849,80 @@ object SleepStager {
                     SleepStagerTrace.Verdict.DROPPED, "offWrist", "offWristFrac=${SleepStagerTrace.round2(offFrac)} max=$maxOffWristSleepFraction"))
                 continue
             }
+            // HR-gated onset trim (still-but-awake lead-in, opt-in): gravity stillness opens a run,
+            // but lying in bed watching a film is also still. When HR has not settled to the night's
+            // own sleeping level at the run's start, move onset to the first sustained settled window
+            // ([trimAwakeOnsetStart]). The trim is minimum-lead-gated; a remainder at or below the
+            // min-sleep floor is dropped (the block was nearly all still-awake). Chain continuity and
+            // the daytime/morning guards below all read the TRIMMED onset, so they judge where the
+            // accepted sleep actually begins. `spanMin` above stays the original run span for the
+            // earlier gate traces; the onsetTrim line carries the full before/after. Mirrors Swift.
+            val origStart = p.start
+            var trimmedStart = p.start
+            if (trimAwakeOnset) {
+                val settled = trimAwakeOnsetStart(p, hrS)
+                if (settled != null && settled - origStart >= onsetTrimMinLeadS) {
+                    trimmedStart = settled
+                    if (p.end - trimmedStart <= minSleepS) {
+                        minSleepDrops += 1
+                        traceSink?.invoke(SleepStagerTrace.runLine(runIndex, origStart, p.end,
+                            SleepStagerTrace.Verdict.DROPPED, "onsetTrimMinSleep",
+                            "origStart=$origStart newStart=$settled trimmedMin=${(settled - origStart) / 60} remainingMin=${(p.end - settled) / 60}"))
+                        continue
+                    }
+                    traceSink?.invoke(SleepStagerTrace.runLine(runIndex, origStart, p.end,
+                        SleepStagerTrace.Verdict.KEPT, "onsetTrim",
+                        "origStart=$origStart newStart=$settled trimmedMin=${(settled - origStart) / 60}"))
+                }
+            }
+            val q = if (trimmedStart == p.start) p else Period(p.stage, trimmedStart, p.end)
             // Daytime false-sleep guard (#90): a window centered in the local daytime band
             // must clear a stricter bar (≥daytimeMinSleepMin AND a real resting-HR dip).
             // Overnight windows skip this entirely. restingHR is computed here (reused below).
-            val resting = sessionRestingHR(start = p.start, end = p.end, hr = hrS)
-            val continuesChain = chainPrevEnd?.let { p.start - it <= continuationGapS } ?: false
+            val resting = sessionRestingHR(start = q.start, end = q.end, hr = hrS)
+            val continuesChain = chainPrevEnd?.let { q.start - it <= continuationGapS } ?: false
             val isNightTail = continuesChain && chainFromOvernight   // the night's tail, not a nap
             // H7 (#531): when the prior accepted chain BEGAN overnight, its wake (chainPrevEnd) anchors the
             // morning-stillness window. A daytime block beginning within it that is NOT a night-tail must
             // clear the STRONGER re-onset bar — killing the 9 am phantom nap of residual post-wake stillness
             // while keeping a genuine second sleep. Outside the window the guard is the ordinary daytime bar.
             val morningWakeEnd = if (chainFromOvernight) chainPrevEnd else null
-            val isDaytime = isDaytimeCenter(p, tzOffsetSeconds)
+            val isDaytime = isDaytimeCenter(q, tzOffsetSeconds)
             // Evaluate the morning-stillness guard ONLY when the run is daytime-centered, preserving the
             // original short-circuit (overnight runs never call it). The boolean used to drop below is
             // identical to the original combined condition.
             val passesMorning = if (isDaytime)
-                passesMorningStillnessGuard(p, resting, baseline, morningWakeEnd, bandSleepState)
+                passesMorningStillnessGuard(q, resting, baseline, morningWakeEnd, bandSleepState)
             else true
             if (isDaytime && !passesMorning && !isNightTail) {
                 val gateName = if (morningWakeEnd != null) "morningStillness" else "daytimeGuard"
-                traceSink?.invoke(SleepStagerTrace.runLine(runIndex, p.start, p.end,
+                traceSink?.invoke(SleepStagerTrace.runLine(runIndex, q.start, q.end,
                     SleepStagerTrace.Verdict.DROPPED, gateName,
                     "daytime=true restingHR=${resting ?: -1} baseline=${baseline?.toInt() ?: -1} nightTail=false"))
                 continue
             }
             val rawStages = if (useSleepStagerV2) {
-                SleepStagerV2.stageSession(start = p.start, end = p.end, grav = grav,
+                SleepStagerV2.stageSession(start = q.start, end = q.end, grav = grav,
                     hr = hrS, rr = rrS, resp = respS)
             } else {
-                stageSession(start = p.start, end = p.end, grav = grav,
+                stageSession(start = q.start, end = q.end, grav = grav,
                     hr = hrS, rr = rrS, resp = respS)
             }
             // Band sleep_state WAKE-veto: recover INTERIOR false-wake epochs the strap's OWN band
             // ([bandSleepState]) scored "asleep". No-op when the band is absent (WHOOP 4.0) or the flag is
             // off; stager-agnostic (corrects whichever hypnogram V1/V2 produced). Efficiency below is then
             // computed on the corrected stages, so a night NOOP over-called wake on reports true efficiency.
-            val stages = applyBandStateWakeVeto(rawStages, start = p.start, end = p.end,
+            val stages = applyBandStateWakeVeto(rawStages, start = q.start, end = q.end,
                 bandSleepState = bandSleepState)
-            val eff = efficiency(start = p.start, end = p.end, stages = stages)
-            val avgHrv = sessionAvgHRV(start = p.start, end = p.end, rr = rrS)
+            val eff = efficiency(start = q.start, end = q.end, stages = stages)
+            val avgHrv = sessionAvgHRV(start = q.start, end = q.end, rr = rrS)
             sessions.add(
                 DetectedSleep(
-                    start = p.start, end = p.end, efficiency = eff,
+                    start = q.start, end = q.end, efficiency = eff,
                     stages = stages, restingHR = resting, avgHRV = avgHrv,
                 )
             )
-            traceSink?.invoke(SleepStagerTrace.runLine(runIndex, p.start, p.end,
+            traceSink?.invoke(SleepStagerTrace.runLine(runIndex, q.start, q.end,
                 SleepStagerTrace.Verdict.KEPT, "accepted",
                 "spanMin=$spanMin eff=${SleepStagerTrace.round2(eff)} restingHR=${resting ?: -1} daytime=$isDaytime"))
             // #1210 shadow: the band wake-veto is dormant (default-off), but its recovered-vs-reverse ratio
@@ -1794,18 +1934,18 @@ object SleepStager {
                 // cutoffTs = 0 on purpose: the shadow measures the FULL veto potential across EVERY banded
                 // night (history included) to build the validation distribution, independent of whatever
                 // new-nights cutoff the eventual flip uses.
-                val shadowStages = applyBandStateWakeVeto(rawStages, start = p.start, end = p.end,
+                val shadowStages = applyBandStateWakeVeto(rawStages, start = q.start, end = q.end,
                     bandSleepState = bandSleepState, enabled = true, cutoffTs = 0L)
-                val shadowEff = efficiency(start = p.start, end = p.end, stages = shadowStages)
-                val recoveredMin = (shadowEff - eff) * (p.end - p.start).toDouble() / 60.0
+                val shadowEff = efficiency(start = q.start, end = q.end, stages = shadowStages)
+                val recoveredMin = (shadowEff - eff) * (q.end - q.start).toDouble() / 60.0
                 if (recoveredMin >= 1.0) {
-                    traceSink(bandVetoShadowLine(startTs = p.start, recoveredMin = recoveredMin,
+                    traceSink(bandVetoShadowLine(startTs = q.start, recoveredMin = recoveredMin,
                         rawEff = eff, shadowEff = shadowEff))
                 }
             }
             // A run that does NOT continue the chain re-anchors it on this run's onset.
-            if (!continuesChain) chainFromOvernight = isOvernightOnset(p.start, tzOffsetSeconds)
-            chainPrevEnd = p.end
+            if (!continuesChain) chainFromOvernight = isOvernightOnset(q.start, tzOffsetSeconds)
+            chainPrevEnd = q.end
         }
         sessions.sortBy { it.start }
         // #737 follow-up: one glanceable line summarising the whole detection pass. A large
