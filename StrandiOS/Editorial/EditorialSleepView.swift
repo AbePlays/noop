@@ -142,11 +142,11 @@ struct EditorialSleepView: View {
 
     private var nightStepper: some View {
         HStack(spacing: 6) {
-            stepperButton(systemName: "chevron.left", enabled: canStepNewer, label: "Newer night") {
-                onStep(-1)
-            }
-            stepperButton(systemName: "chevron.right", enabled: canStepOlder, label: "Older night") {
+            stepperButton(systemName: "chevron.left", enabled: canStepOlder, label: "Older night") {
                 onStep(1)
+            }
+            stepperButton(systemName: "chevron.right", enabled: canStepNewer, label: "Newer night") {
+                onStep(-1)
             }
         }
     }

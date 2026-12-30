@@ -222,12 +222,12 @@ final class EditorialDataStore: ObservableObject {
         return sleepNights.firstIndex(where: { $0.dayKey == current.dayKey })
     }
 
-    /// True when a newer night exists above the current selection (`‹` in the masthead).
+    /// True when a newer night exists to the right of the current selection (`›` in the masthead).
     var canStepSleepNewer: Bool {
         (selectedSleepIndex ?? 0) > 0
     }
 
-    /// True when an older night exists below the current selection (`›` in the masthead).
+    /// True when an older night exists to the left of the current selection (`‹` in the masthead).
     var canStepSleepOlder: Bool {
         guard let idx = selectedSleepIndex else { return false }
         return idx < sleepNights.count - 1
