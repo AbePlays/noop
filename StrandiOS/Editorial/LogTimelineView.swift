@@ -21,7 +21,8 @@ struct LogTimelineView: View {
         "Did you drink any alcohol?",
         "Did you eat close to bedtime?",
         "Did you feel stressed?",
-        "Did you use a sauna?"
+        "Did you use a sauna?",
+        "Played Football"
     ]
 
     var body: some View {

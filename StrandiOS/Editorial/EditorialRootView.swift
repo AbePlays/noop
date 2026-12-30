@@ -154,9 +154,9 @@ struct EditorialRootView: View {
 
                 ArchiveIndexView(
                     summary: store.currentSummary,
+                    summaries: store.summaries,
                     recentSummaries: store.recentSummariesNewestFirst,
                     window: $archiveWindow,
-                    seriesProvider: { key, win in store.series(for: key, window: win) },
                     onSelectDay: { dayKey in
                         store.selectDay(dayKey)
                         selectedTab = .today
