@@ -141,11 +141,11 @@ struct EditorialSleepView: View {
     }
 
     private var nightStepper: some View {
-        HStack(spacing: 6) {
-            stepperButton(systemName: "chevron.left", enabled: canStepOlder, label: "Older night") {
+        HStack(spacing: 10) {
+            stepperButton(systemName: "chevron.left", enabled: canStepOlder, label: "Previous night") {
                 onStep(1)
             }
-            stepperButton(systemName: "chevron.right", enabled: canStepNewer, label: "Newer night") {
+            stepperButton(systemName: "chevron.right", enabled: canStepNewer, label: "Next night") {
                 onStep(-1)
             }
         }
@@ -160,13 +160,8 @@ struct EditorialSleepView: View {
         Button(action: action) {
             Image(systemName: systemName)
                 .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(palette.ink)
-                .frame(width: 26, height: 26)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 3)
-                        .stroke(palette.rule, lineWidth: 1)
-                }
-                .opacity(enabled ? 1 : 0.28)
+                .foregroundStyle(enabled ? palette.ink : palette.mutedInk.opacity(0.35))
+                .frame(width: 24, height: 24)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
