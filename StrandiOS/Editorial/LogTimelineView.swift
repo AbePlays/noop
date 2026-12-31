@@ -48,7 +48,7 @@ struct LogTimelineView: View {
                             }
                         }
                         .padding(.horizontal, EditorialLayout.horizontalInset)
-                        .padding(.vertical, 18)
+                        .padding(.vertical, EditorialLayout.pageTopInset)
                     }
                 }
             }
@@ -85,33 +85,19 @@ struct LogTimelineView: View {
             }
         }
         .padding(.horizontal, EditorialLayout.horizontalInset)
-        .padding(.vertical, 16)
+        .padding(.top, EditorialLayout.pageTopInset)
+        .padding(.bottom, EditorialLayout.sectionVerticalInset)
     }
 
     private var dayStepper: some View {
-        HStack(spacing: 10) {
-            Button { onStepDay(-1) } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(canStepBack ? palette.ink : palette.mutedInk.opacity(0.35))
-                    .frame(width: 24, height: 24)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(!canStepBack)
-            .accessibilityLabel("Previous day")
-
-            Button { onStepDay(1) } label: {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(canStepForward ? palette.ink : palette.mutedInk.opacity(0.35))
-                    .frame(width: 24, height: 24)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(!canStepForward)
-            .accessibilityLabel("Next day")
-        }
+        EditorialDateStepper(
+            canStepBack: canStepBack,
+            canStepForward: canStepForward,
+            previousLabel: "Previous day",
+            nextLabel: "Next day",
+            onStepBack: { onStepDay(-1) },
+            onStepForward: { onStepDay(1) }
+        )
     }
 
     private func eventRow(_ event: TimelineEvent, isLast: Bool) -> some View {

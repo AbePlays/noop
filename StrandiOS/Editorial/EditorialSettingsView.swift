@@ -37,19 +37,19 @@ struct EditorialSettingsView: View {
                     EditorialRule()
 
                     sectionHeader("Appearance")
-                        .padding(.top, 24)
+                        .padding(.top, EditorialLayout.sectionGroupGap)
                     EditorialRule()
                     appearanceRow
                     EditorialRule()
 
                     sectionHeader("Lock Screen")
-                        .padding(.top, 24)
+                        .padding(.top, EditorialLayout.sectionGroupGap)
                     EditorialRule()
                     liveActivityToggleRow
                     EditorialRule()
 
                     sectionHeader("Strap & App")
-                        .padding(.top, 24)
+                        .padding(.top, EditorialLayout.sectionGroupGap)
                     EditorialRule()
                     linkRow(title: "Devices & pairing", subtitle: "WHOOP 4.0 bond & management", action: {
                         dismiss()
@@ -79,7 +79,7 @@ struct EditorialSettingsView: View {
                             .foregroundStyle(palette.mutedInk)
                     }
                     .padding(.horizontal, EditorialLayout.horizontalInset)
-                    .padding(.top, 24)
+                    .padding(.top, EditorialLayout.sectionGroupGap)
                     .padding(.bottom, 32)
                 }
             }
@@ -103,7 +103,7 @@ struct EditorialSettingsView: View {
     }
 
     private func sectionHeader(_ text: String) -> some View {
-        EditorialKicker(text: text)
+        EditorialSectionHeading(title: text)
             .padding(.horizontal, EditorialLayout.horizontalInset)
             .padding(.vertical, 12)
     }
@@ -130,7 +130,7 @@ struct EditorialSettingsView: View {
             }
         }
         .padding(.horizontal, EditorialLayout.horizontalInset)
-        .padding(.vertical, 14)
+        .padding(.vertical, EditorialLayout.sectionVerticalInset)
         .background(demoDataEnabled ? palette.paper : Color.clear)
     }
 
@@ -149,7 +149,7 @@ struct EditorialSettingsView: View {
             .tint(palette.sage)
         }
         .padding(.horizontal, EditorialLayout.horizontalInset)
-        .padding(.vertical, 14)
+        .padding(.vertical, EditorialLayout.sectionVerticalInset)
     }
 
     private var appearanceRow: some View {
@@ -163,30 +163,19 @@ struct EditorialSettingsView: View {
                     .foregroundStyle(palette.mutedInk)
             }
             Spacer(minLength: 8)
-            HStack(spacing: 0) {
+            HStack(spacing: EditorialLayout.choiceSpacing) {
                 ForEach(EditorialAppearance.allCases) { option in
                     let selected = appearance == option
-                    Button {
+                    EditorialChoiceButton(title: option.label, isSelected: selected) {
                         withAnimation(.easeInOut(duration: 0.18)) {
                             appearanceRaw = option.rawValue
                         }
-                    } label: {
-                        Text(option.label)
-                            .font(EditorialType.micro)
-                            .foregroundStyle(selected ? palette.background : palette.mutedInk)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 6)
-                            .background(selected ? palette.ink : Color.clear)
                     }
-                    .buttonStyle(.plain)
                 }
-            }
-            .overlay {
-                Rectangle().stroke(palette.rule, lineWidth: 1)
             }
         }
         .padding(.horizontal, EditorialLayout.horizontalInset)
-        .padding(.vertical, 14)
+        .padding(.vertical, EditorialLayout.sectionVerticalInset)
     }
 
     private var appearanceSubtitle: String {
@@ -222,7 +211,7 @@ struct EditorialSettingsView: View {
                     .foregroundStyle(palette.mutedInk.opacity(0.6))
             }
             .padding(.horizontal, EditorialLayout.horizontalInset)
-            .padding(.vertical, 14)
+            .padding(.vertical, EditorialLayout.rowVerticalInset)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

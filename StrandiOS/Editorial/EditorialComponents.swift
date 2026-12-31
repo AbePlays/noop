@@ -39,6 +39,147 @@ struct EditorialKicker: View {
     }
 }
 
+/// Shared hierarchy for pages led by a title and short explanation.
+struct EditorialPageHeading: View {
+    @Environment(\.editorialPalette) private var palette
+    let kicker: String
+    let title: String
+    let subtitle: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: EditorialLayout.headingGap) {
+            EditorialKicker(text: kicker)
+            Text(title)
+                .font(EditorialType.screenTitle)
+                .foregroundStyle(palette.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(subtitle)
+                .font(EditorialType.caption)
+                .foregroundStyle(palette.mutedInk)
+                .lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+struct EditorialSectionHeading: View {
+    @Environment(\.editorialPalette) private var palette
+    let title: String
+    var detail: String? = nil
+    var detailColor: Color? = nil
+    var bottomInset: CGFloat = 0
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: EditorialLayout.headingGap) {
+            EditorialKicker(text: title)
+            Spacer(minLength: EditorialLayout.headingGap)
+            if let detail {
+                EditorialKicker(text: detail, color: detailColor ?? palette.mutedInk)
+                    .multilineTextAlignment(.trailing)
+            }
+        }
+        .padding(.bottom, bottomInset)
+    }
+}
+
+struct EditorialChoiceButton: View {
+    @Environment(\.editorialPalette) private var palette
+    let title: String
+    let isSelected: Bool
+    var accessibilityLabel: String? = nil
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(EditorialType.micro.weight(.medium))
+                .monospacedDigit()
+                .foregroundStyle(isSelected ? palette.sage : palette.mutedInk)
+                .padding(.horizontal, 10)
+                .frame(minHeight: EditorialLayout.controlHitTarget)
+                .background(isSelected ? palette.sage.opacity(0.08) : .clear)
+                .overlay {
+                    Rectangle()
+                        .stroke(isSelected ? palette.sage : palette.rule, lineWidth: 1)
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(accessibilityLabel ?? title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+struct EditorialDateStepper: View {
+    @Environment(\.editorialPalette) private var palette
+    let canStepBack: Bool
+    let canStepForward: Bool
+    let previousLabel: String
+    let nextLabel: String
+    let onStepBack: () -> Void
+    let onStepForward: () -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            stepButton(
+                symbol: "chevron.left",
+                enabled: canStepBack,
+                label: previousLabel,
+                action: onStepBack
+            )
+            stepButton(
+                symbol: "chevron.right",
+                enabled: canStepForward,
+                label: nextLabel,
+                action: onStepForward
+            )
+        }
+    }
+
+    private func stepButton(
+        symbol: String,
+        enabled: Bool,
+        label: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(enabled ? palette.ink : palette.mutedInk.opacity(0.35))
+                .frame(
+                    width: EditorialLayout.controlHitTarget,
+                    height: EditorialLayout.controlHitTarget
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityLabel(label)
+    }
+}
+
+struct EditorialSheetModifier: ViewModifier {
+    let palette: EditorialPalette
+    let detents: Set<PresentationDetent>
+
+    func body(content: Content) -> some View {
+        content
+            .presentationBackground(palette.background)
+            .presentationCornerRadius(EditorialLayout.sheetCornerRadius)
+            .presentationDetents(detents)
+            .presentationDragIndicator(.visible)
+    }
+}
+
+extension View {
+    func editorialSheet(
+        palette: EditorialPalette,
+        detents: Set<PresentationDetent> = [.large]
+    ) -> some View {
+        modifier(EditorialSheetModifier(palette: palette, detents: detents))
+    }
+}
+
 /// Proportional sleep stage bar (real hypnogram slices when available, else nightly totals).
 struct EditorialStageBar: View {
     @Environment(\.editorialPalette) private var palette
@@ -230,14 +371,17 @@ struct EditorialTopBar: View {
                 Image(systemName: "gearshape")
                     .font(.system(size: 12.5, weight: .regular))
                     .foregroundStyle(palette.ink)
-                    .frame(width: 26, height: 26)
+                    .frame(
+                        width: EditorialLayout.controlHitTarget,
+                        height: EditorialLayout.controlHitTarget
+                    )
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Settings")
         }
         .padding(.horizontal, EditorialLayout.horizontalInset)
-        .padding(.vertical, 10)
+        .padding(.vertical, 4)
         .overlay(alignment: .bottom) { EditorialRule() }
     }
 }

@@ -73,9 +73,7 @@ struct TodayEditorialView: View {
                 }
             )
             .environment(\.editorialPalette, palette)
-            .presentationBackground(palette.background)
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
+            .editorialSheet(palette: palette, detents: [.medium, .large])
         }
     }
 
@@ -167,33 +165,18 @@ struct TodayEditorialView: View {
             }
         }
         .padding(.horizontal, EditorialLayout.horizontalInset)
-        .padding(.vertical, 22)
+        .padding(.vertical, EditorialLayout.pageTopInset)
     }
 
     private var dayStepper: some View {
-        HStack(spacing: 10) {
-            Button { onStepDay(-1) } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(canStepBack ? palette.ink : palette.mutedInk.opacity(0.35))
-                    .frame(width: 24, height: 24)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(!canStepBack)
-            .accessibilityLabel("Previous day")
-
-            Button { onStepDay(1) } label: {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(canStepForward ? palette.ink : palette.mutedInk.opacity(0.35))
-                    .frame(width: 24, height: 24)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(!canStepForward)
-            .accessibilityLabel("Next day")
-        }
+        EditorialDateStepper(
+            canStepBack: canStepBack,
+            canStepForward: canStepForward,
+            previousLabel: "Previous day",
+            nextLabel: "Next day",
+            onStepBack: { onStepDay(-1) },
+            onStepForward: { onStepDay(1) }
+        )
     }
 
     private func whyText(_ why: EditorialRecoveryWhy) -> some View {
@@ -234,13 +217,11 @@ struct TodayEditorialView: View {
 
     private func movedSection(_ moved: TodayMovedSummary) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                EditorialKicker(text: "What moved")
-                Spacer()
-                Text("vs 14d normal")
-                    .font(EditorialType.scaleMono)
-                    .foregroundStyle(palette.mutedInk)
-            }
+            EditorialSectionHeading(
+                title: "What moved",
+                detail: "vs 14d normal",
+                bottomInset: EditorialLayout.sectionHeadingGap
+            )
 
             if moved.rows.isEmpty, let calibrating = moved.calibratingText {
                 Text(calibrating)
@@ -299,7 +280,7 @@ struct TodayEditorialView: View {
             }
         }
         .padding(.horizontal, EditorialLayout.horizontalInset)
-        .padding(.vertical, 16)
+        .padding(.vertical, EditorialLayout.sectionVerticalInset)
     }
 
     private func vitalsGrid(_ s: DaySummary) -> some View {
@@ -389,7 +370,7 @@ struct TodayEditorialView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, EditorialLayout.horizontalInset)
-            .padding(.vertical, 16)
+            .padding(.vertical, EditorialLayout.sectionVerticalInset)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -427,7 +408,7 @@ struct TodayEditorialView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, EditorialLayout.horizontalInset)
-            .padding(.vertical, 16)
+            .padding(.vertical, EditorialLayout.sectionVerticalInset)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -524,16 +505,12 @@ struct TodayEditorialView: View {
             }
         }
         .padding(.horizontal, EditorialLayout.horizontalInset)
-        .padding(.vertical, 16)
+        .padding(.vertical, EditorialLayout.sectionVerticalInset)
     }
 
     private func dailyPlanSection(_ plan: EditorialDailyPlan, _ strain: EditorialStrainProgress?) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                EditorialKicker(text: "Daily plan")
-                Spacer()
-                EditorialKicker(text: plan.status, color: palette.sage)
-            }
+            EditorialSectionHeading(title: "Daily plan", detail: plan.status, detailColor: palette.sage)
 
             HStack(alignment: .firstTextBaseline) {
                 Text(plan.headline)
@@ -586,7 +563,7 @@ struct TodayEditorialView: View {
                 .lineSpacing(2.5)
         }
         .padding(.horizontal, EditorialLayout.horizontalInset)
-        .padding(.vertical, 16)
+        .padding(.vertical, EditorialLayout.sectionVerticalInset)
     }
 
     private func planCell(label: String, value: String) -> some View {
@@ -609,11 +586,11 @@ struct TodayEditorialView: View {
 
     private func behaviorInsightSection(_ insight: EditorialBehaviorInsight) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                EditorialKicker(text: "Building pattern")
-                Spacer()
-                EditorialKicker(text: insight.confidenceText, color: palette.amber)
-            }
+            EditorialSectionHeading(
+                title: "Building pattern",
+                detail: insight.confidenceText,
+                detailColor: palette.amber
+            )
 
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 3) {
@@ -659,16 +636,16 @@ struct TodayEditorialView: View {
             .buttonStyle(.plain)
         }
         .padding(.horizontal, EditorialLayout.horizontalInset)
-        .padding(.vertical, 16)
+        .padding(.vertical, EditorialLayout.sectionVerticalInset)
     }
 
     private func patternCalibrationSection(_ calibration: EditorialPatternCalibration) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                EditorialKicker(text: calibration.title)
-                Spacer()
-                EditorialKicker(text: "Building evidence", color: palette.amber)
-            }
+            EditorialSectionHeading(
+                title: calibration.title,
+                detail: "Building evidence",
+                detailColor: palette.amber
+            )
             Text(calibration.sentence)
                 .font(EditorialType.caption)
                 .foregroundStyle(palette.mutedInk)
@@ -692,18 +669,18 @@ struct TodayEditorialView: View {
             }
         }
         .padding(.horizontal, EditorialLayout.horizontalInset)
-        .padding(.vertical, 16)
+        .padding(.vertical, EditorialLayout.sectionVerticalInset)
     }
 
     private func checkInSection(_ checkIn: EditorialCheckInDigest?) -> some View {
         Group {
             if let checkIn {
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        EditorialKicker(text: "Morning check-in")
-                        Spacer()
-                        EditorialKicker(text: checkIn.statusText, color: checkIn.isAnswered ? palette.sage : palette.amber)
-                    }
+                    EditorialSectionHeading(
+                        title: "Morning check-in",
+                        detail: checkIn.statusText,
+                        detailColor: checkIn.isAnswered ? palette.sage : palette.amber
+                    )
                     Text(checkIn.noteText)
                         .font(EditorialType.caption)
                         .foregroundStyle(palette.mutedInk)
@@ -727,7 +704,7 @@ struct TodayEditorialView: View {
                     .buttonStyle(.plain)
                 }
                 .padding(.horizontal, EditorialLayout.horizontalInset)
-                .padding(.vertical, 16)
+                .padding(.vertical, EditorialLayout.sectionVerticalInset)
             }
         }
     }
@@ -1073,9 +1050,9 @@ private struct TodayMetricSheet: View {
                 .buttonStyle(.plain)
                 .padding(.top, 17)
             }
-            .padding(.horizontal, EditorialLayout.horizontalInset + 4)
-            .padding(.top, 27)
-            .padding(.bottom, 24)
+            .padding(.horizontal, EditorialLayout.sheetInset)
+            .padding(.top, EditorialLayout.sheetTopInset)
+            .padding(.bottom, EditorialLayout.sheetBottomInset)
         }
         .background(palette.background)
     }

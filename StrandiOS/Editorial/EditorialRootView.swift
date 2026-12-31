@@ -187,6 +187,7 @@ struct EditorialRootView: View {
         }
         .sheet(item: $activeSheet) { sheet in
             utilitySheetView(sheet)
+                .editorialSheet(palette: palette)
         }
         .sheet(item: $activeCheckIn) { request in
             let answers = store.checkInAnswers(forDayKey: request.dayKey)
@@ -211,7 +212,7 @@ struct EditorialRootView: View {
                 }
             )
             .environment(\.editorialPalette, palette)
-            .presentationBackground(palette.background)
+            .editorialSheet(palette: palette)
         }
     }
 

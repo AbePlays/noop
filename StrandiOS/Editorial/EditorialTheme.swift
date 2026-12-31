@@ -154,22 +154,22 @@ enum EditorialType {
     static let sleepVerdict = Font.system(size: 22, weight: .regular, design: .serif)
     static let sleepSectionBig = Font.system(size: 34, weight: .regular, design: .serif)
     static let sleepEmptyTitle = Font.system(size: 30, weight: .regular, design: .serif)
-    static let sleepTableHead = Font.system(size: 7.8, weight: .regular, design: .monospaced)
-    static let sleepTableTime = Font.system(size: 11, weight: .medium, design: .monospaced)
-    static let sleepTableMeta = Font.system(size: 9, weight: .regular, design: .monospaced)
-    static let sleepVitalName = Font.system(size: 11.5, weight: .medium)
-    static let sleepVitalDelta = Font.system(size: 8.5, weight: .regular, design: .monospaced)
-    static let sleepVitalValue = Font.system(size: 13, weight: .medium, design: .monospaced)
-    static let sleepVitalUnit = Font.system(size: 8.5, weight: .regular)
-    static let sleepVitalSparkMissing = Font.system(size: 9, weight: .regular, design: .monospaced)
-    static let sleepDebtCaption = Font.system(size: 8, weight: .regular, design: .monospaced)
-    static let sleepFoot = Font.system(size: 7.8, weight: .regular, design: .monospaced)
-    static let sleepHypnoLabel = Font.system(size: 7.2, weight: .regular, design: .monospaced)
-    static let sleepHypnoTick = Font.system(size: 8, weight: .regular, design: .monospaced)
+    static let sleepTableHead = scaleMono
+    static let sleepTableTime = dataMono
+    static let sleepTableMeta = scaleMono
+    static let sleepVitalName = rowTitle
+    static let sleepVitalDelta = scaleMono
+    static let sleepVitalValue = dataMono
+    static let sleepVitalUnit = scaleMono
+    static let sleepVitalSparkMissing = scaleMono
+    static let sleepDebtCaption = scaleMono
+    static let sleepFoot = scaleMono
+    static let sleepHypnoLabel = scaleMono
+    static let sleepHypnoTick = scaleMono
     static let sleepImportedTitle = Font.system(size: 18, weight: .regular, design: .serif)
-    static let sleepImportedNote = Font.system(size: 8.5, weight: .regular, design: .monospaced)
-    static let sleepBody = Font.system(size: 11.5, weight: .regular)
-    static let sleepEmptyNote = Font.system(size: 8, weight: .regular, design: .monospaced)
+    static let sleepImportedNote = scaleMono
+    static let sleepBody = body
+    static let sleepEmptyNote = scaleMono
 
     static let vitalValue = Font.system(size: 26, weight: .semibold, design: .default)
     static let vitalUnit = Font.system(size: 11, weight: .regular, design: .default)
@@ -188,6 +188,18 @@ enum EditorialType {
 /// Shared layout constants for hairline precision and comfortable iPhone 15 Pro Max spacing.
 enum EditorialLayout {
     static let horizontalInset: CGFloat = 18
+    static let sheetInset: CGFloat = 22
+    static let pageTopInset: CGFloat = 18
+    static let sectionVerticalInset: CGFloat = 16
+    static let rowVerticalInset: CGFloat = 12
+    static let headingGap: CGFloat = 8
+    static let sectionGroupGap: CGFloat = 24
+    static let sectionHeadingGap: CGFloat = 8
+    static let controlHitTarget: CGFloat = 40
+    static let choiceSpacing: CGFloat = 6
+    static let sheetTopInset: CGFloat = 24
+    static let sheetBottomInset: CGFloat = 28
+    static let sheetCornerRadius: CGFloat = 20
     static let hairline: CGFloat = 1
     static let strongRule: CGFloat = 1.5
 }

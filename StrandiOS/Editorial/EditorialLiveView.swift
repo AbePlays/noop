@@ -44,7 +44,8 @@ struct EditorialLiveView: View {
                 EditorialRule()
                 connectionSection
             }
-            .padding(.vertical, 16)
+            .padding(.top, EditorialLayout.pageTopInset)
+            .padding(.bottom, EditorialLayout.sectionVerticalInset)
         }
         .background(palette.background)
         .onAppear(perform: refreshLiveSession)
@@ -54,18 +55,13 @@ struct EditorialLiveView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            EditorialKicker(text: "Live · Body")
-            Text("Right now.")
-                .font(EditorialType.screenTitle)
-                .foregroundStyle(palette.ink)
-            Text("Current heart rate and beat-to-beat intervals from your active device.")
-                .font(EditorialType.caption)
-                .foregroundStyle(palette.mutedInk)
-                .fixedSize(horizontal: false, vertical: true)
-        }
+        EditorialPageHeading(
+            kicker: "Live · Body",
+            title: "Right now.",
+            subtitle: "Current heart rate and beat-to-beat intervals from your active device."
+        )
         .padding(.horizontal, EditorialLayout.horizontalInset)
-        .padding(.bottom, 15)
+        .padding(.bottom, EditorialLayout.sectionVerticalInset)
     }
 
     private var heartRateReadout: some View {
@@ -79,7 +75,7 @@ struct EditorialLiveView: View {
 
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(live.connected ? live.heartRate.map { String($0) } ?? "—" : "—")
-                    .font(.system(size: 76, weight: .regular, design: .serif))
+                    .font(EditorialType.heroNumber)
                     .monospacedDigit()
                     .foregroundStyle(palette.ink)
                     .contentTransition(.numericText())
@@ -97,7 +93,7 @@ struct EditorialLiveView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(palette.paper)
         .padding(.horizontal, EditorialLayout.horizontalInset)
-        .padding(.vertical, 14)
+        .padding(.vertical, EditorialLayout.sectionVerticalInset)
     }
 
     private var rrSection: some View {
@@ -131,7 +127,7 @@ struct EditorialLiveView: View {
             }
         }
         .padding(.horizontal, EditorialLayout.horizontalInset)
-        .padding(.vertical, 14)
+        .padding(.vertical, EditorialLayout.sectionVerticalInset)
     }
 
     private var connectionSection: some View {
@@ -158,7 +154,7 @@ struct EditorialLiveView: View {
             .padding(.top, 2)
         }
         .padding(.horizontal, EditorialLayout.horizontalInset)
-        .padding(.vertical, 14)
+        .padding(.vertical, EditorialLayout.sectionVerticalInset)
     }
 
     private var connectionDetail: String {

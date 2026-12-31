@@ -38,10 +38,10 @@ All custom UI lives in `StrandiOS/Editorial/`:
 
 | File | Role |
 |---|---|
-| `EditorialTheme.swift` | Daylight & Night Ink palettes, New York serif / SF Pro / SF Mono type scale (including the Sleep tab's small mono/serif tokens) |
+| `EditorialTheme.swift` | Daylight & Night Ink palettes, shared spacing and New York serif / SF Pro / SF Mono type scales |
 | `EditorialModels.swift` | 4-entity schema (`DaySummary`, `SignalReading`, `PersonalBaseline`, `TimelineEvent`) + rolling IQR math + `EditorialTab` (Today · Body · Sleep · Log · Archive) |
 | `EditorialDataStore.swift` | Adapter over `Repository` (`days`, `sleeps`, `workoutRows`, `journalEntries`) + native `noop-journal` writes + sleep-night loading/selection |
-| `EditorialComponents.swift` | Hairlines, proportional sleep stage bar, sparklines, IQR range band bar, top bar |
+| `EditorialComponents.swift` | Shared page/section headings, date steppers, choice controls, modal chrome, hairlines, sleep stage bar, sparklines, IQR range band bar, top bar |
 | `TodayEditorialView.swift` | **Today** — insight-first Daylight Monograph with recovery drivers, movement/steps, sleep context, daily plan, pattern, and check-in |
 | `BodyBaselineView.swift` | **Body** — live heart-rate entry plus signals grouped by system, with inline meaning/direction guidance, selectable 7/14/30-day personal ranges, expandable trends, and estimated VO₂ max |
 | `EditorialLiveView.swift` | **Live** — Editorial real-time heart-rate readout and recent R–R intervals, with device connection guidance |
@@ -50,7 +50,7 @@ All custom UI lives in `StrandiOS/Editorial/`:
 | `EditorialSleepView.swift` | **Sleep** — single-night page (masthead + stepper, hypnogram / imported-totals box, stage ledger, night vitals, 14-night debt ledger, 30-day trend, empty state) |
 | `LogTimelineView.swift` | **Log** — date-steppable Timeline Journal (chronological day log with separate nap entries, tappable sleep rows, quick tags & note composer) |
 | `ArchiveIndexView.swift` | **Archive** — focused Recovery / Sleep / HRV / Strain trend, period averages versus the prior period, selected-day jump, and recent days |
-| `EditorialRootView.swift` | Shell owning the five native tabs, Daylight/Night Ink toggle, and sheets for Devices, Editorial Live, and Settings |
+| `EditorialRootView.swift` | Shell owning the five native tabs, appearance preference, and consistently styled sheets for check-in, metrics, Devices, Editorial Live, and Settings |
 
 ### Sleep tab
 

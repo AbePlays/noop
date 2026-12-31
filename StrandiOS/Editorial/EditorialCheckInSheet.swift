@@ -111,9 +111,9 @@ struct EditorialCheckInSheet: View {
                     .foregroundStyle(palette.mutedInk)
                     .padding(.top, 10)
             }
-            .padding(.horizontal, EditorialLayout.horizontalInset + 4)
-            .padding(.top, 24)
-            .padding(.bottom, 28)
+            .padding(.horizontal, EditorialLayout.sheetInset)
+            .padding(.top, EditorialLayout.sheetTopInset)
+            .padding(.bottom, EditorialLayout.sheetBottomInset)
         }
         .background(palette.background)
     }

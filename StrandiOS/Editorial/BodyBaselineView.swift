@@ -97,62 +97,49 @@ struct BodyBaselineView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            EditorialKicker(text: "Your body · \(selectedWindow.rawValue)-day view")
-            Text("Signals, in their own context.")
-                .font(EditorialType.verdict)
-                .foregroundStyle(palette.ink)
-                .fixedSize(horizontal: false, vertical: true)
-            Text("What each measure reflects, how to read its direction, and how it compares with your recent history.")
-                .font(EditorialType.caption)
-                .foregroundStyle(palette.mutedInk)
-                .lineSpacing(2)
+        VStack(alignment: .leading, spacing: 0) {
+            EditorialPageHeading(
+                kicker: "Your body · \(selectedWindow.rawValue)-day view",
+                title: "Signals, in their own context.",
+                subtitle: "What each measure reflects, how to read its direction, and how it compares with your recent history."
+            )
             if let summary {
                 Text("For \(summary.shortDateLabel)")
                     .font(EditorialType.scaleMono)
                     .foregroundStyle(palette.mutedInk)
+                    .padding(.top, 8)
             }
 
-            HStack(spacing: 6) {
+            HStack(spacing: EditorialLayout.choiceSpacing) {
                 Text("COMPARE")
                     .font(EditorialType.scaleMono)
                     .tracking(0.5)
                     .foregroundStyle(palette.mutedInk)
                 Spacer()
                 ForEach(EditorialWindow.allCases) { window in
-                    Button {
+                    EditorialChoiceButton(
+                        title: window.label,
+                        isSelected: selectedWindow == window,
+                        accessibilityLabel: "Compare over \(window.rawValue) days"
+                    ) {
                         selectedWindow = window
-                    } label: {
-                        Text(window.label)
-                            .font(EditorialType.scaleMono.weight(.medium))
-                            .foregroundStyle(selectedWindow == window ? palette.sage : palette.mutedInk)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 5)
-                            .background(selectedWindow == window ? palette.sage.opacity(0.08) : .clear)
-                            .overlay {
-                                Rectangle()
-                                    .stroke(selectedWindow == window ? palette.sage : palette.rule, lineWidth: 1)
-                            }
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Compare over \(window.rawValue) days")
-                    .accessibilityAddTraits(selectedWindow == window ? .isSelected : [])
                 }
             }
             .padding(.top, 2)
         }
         .padding(.horizontal, EditorialLayout.horizontalInset)
-        .padding(.vertical, 18)
+        .padding(.top, EditorialLayout.pageTopInset)
+        .padding(.bottom, EditorialLayout.sectionVerticalInset)
     }
 
     private func signalGroup(title: String, note: String, keys: [SignalKey]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                EditorialKicker(text: title)
-                Spacer()
-                EditorialKicker(text: note)
-            }
-            .padding(.bottom, 4)
+            EditorialSectionHeading(
+                title: title,
+                detail: note,
+                bottomInset: EditorialLayout.sectionHeadingGap
+            )
 
             ForEach(keys) { key in
                 signalRow(key)
@@ -163,7 +150,7 @@ struct BodyBaselineView: View {
             }
         }
         .padding(.horizontal, EditorialLayout.horizontalInset)
-        .padding(.vertical, 13)
+        .padding(.vertical, EditorialLayout.sectionVerticalInset)
     }
 
     private func signalRow(_ key: SignalKey) -> some View {
@@ -284,11 +271,7 @@ struct BodyBaselineView: View {
 
     private var vo2MaxCard: some View {
         VStack(alignment: .leading, spacing: 7) {
-            HStack {
-                EditorialKicker(text: "Aerobic fitness")
-                Spacer()
-                EditorialKicker(text: "Slower-moving")
-            }
+            EditorialSectionHeading(title: "Aerobic fitness", detail: "Slower-moving")
 
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(vo2Max?.formattedValue ?? "Estimated VO₂ max")
@@ -336,7 +319,7 @@ struct BodyBaselineView: View {
             }
         }
         .padding(.horizontal, EditorialLayout.horizontalInset)
-        .padding(.vertical, 13)
+        .padding(.vertical, EditorialLayout.sectionVerticalInset)
     }
 
     private func rangeStatus(for baseline: PersonalBaseline?) -> String {

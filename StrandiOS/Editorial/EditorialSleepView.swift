@@ -102,8 +102,8 @@ struct EditorialSleepView: View {
                 .padding(.top, 12)
         }
         .padding(.horizontal, EditorialLayout.horizontalInset)
-        .padding(.top, 18)
-        .padding(.bottom, 17)
+        .padding(.top, EditorialLayout.pageTopInset)
+        .padding(.bottom, EditorialLayout.sectionVerticalInset)
     }
 
     private var emptyMasthead: some View {
@@ -136,37 +136,19 @@ struct EditorialSleepView: View {
                 .padding(.top, 12)
         }
         .padding(.horizontal, EditorialLayout.horizontalInset)
-        .padding(.top, 18)
-        .padding(.bottom, 17)
+        .padding(.top, EditorialLayout.pageTopInset)
+        .padding(.bottom, EditorialLayout.sectionVerticalInset)
     }
 
     private var nightStepper: some View {
-        HStack(spacing: 10) {
-            stepperButton(systemName: "chevron.left", enabled: canStepOlder, label: "Previous night") {
-                onStep(1)
-            }
-            stepperButton(systemName: "chevron.right", enabled: canStepNewer, label: "Next night") {
-                onStep(-1)
-            }
-        }
-    }
-
-    private func stepperButton(
-        systemName: String,
-        enabled: Bool,
-        label: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: systemName)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(enabled ? palette.ink : palette.mutedInk.opacity(0.35))
-                .frame(width: 24, height: 24)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
-        .accessibilityLabel(label)
+        EditorialDateStepper(
+            canStepBack: canStepOlder,
+            canStepForward: canStepNewer,
+            previousLabel: "Previous night",
+            nextLabel: "Next night",
+            onStepBack: { onStep(1) },
+            onStepForward: { onStep(-1) }
+        )
     }
 
     private func perfBlock(_ pct: Int?, needMin: Double) -> some View {
@@ -224,12 +206,11 @@ struct EditorialSleepView: View {
     // MARK: - Sections
 
     private func sectionHeader(_ leading: String, _ trailing: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            EditorialKicker(text: leading)
-            Spacer(minLength: 8)
-            EditorialKicker(text: trailing)
-        }
-        .padding(.bottom, 10)
+        EditorialSectionHeading(
+            title: leading,
+            detail: trailing,
+            bottomInset: EditorialLayout.sectionHeadingGap
+        )
     }
 
     private func hypnogramSection(_ n: EditorialSleepNight) -> some View {
@@ -263,8 +244,7 @@ struct EditorialSleepView: View {
             }
         }
         .padding(.horizontal, EditorialLayout.horizontalInset)
-        .padding(.top, 15)
-        .padding(.bottom, 16)
+        .padding(.vertical, EditorialLayout.sectionVerticalInset)
     }
 
     private func sleepSplitSection(_ n: EditorialSleepNight) -> some View {
@@ -430,8 +410,7 @@ struct EditorialSleepView: View {
             }
         }
         .padding(.horizontal, EditorialLayout.horizontalInset)
-        .padding(.top, 15)
-        .padding(.bottom, 16)
+        .padding(.vertical, EditorialLayout.sectionVerticalInset)
     }
 
     private func stageRow(
@@ -517,8 +496,7 @@ struct EditorialSleepView: View {
             }
         }
         .padding(.horizontal, EditorialLayout.horizontalInset)
-        .padding(.top, 15)
-        .padding(.bottom, 16)
+        .padding(.vertical, EditorialLayout.sectionVerticalInset)
     }
 
     private func vitalRow(_ vital: EditorialSleepVital, isLast: Bool) -> some View {
@@ -648,8 +626,7 @@ struct EditorialSleepView: View {
             .padding(.top, 10)
         }
         .padding(.horizontal, EditorialLayout.horizontalInset)
-        .padding(.top, 15)
-        .padding(.bottom, 16)
+        .padding(.vertical, EditorialLayout.sectionVerticalInset)
     }
 
     // MARK: Trend
@@ -679,8 +656,7 @@ struct EditorialSleepView: View {
             .padding(.top, 2)
         }
         .padding(.horizontal, EditorialLayout.horizontalInset)
-        .padding(.top, 15)
-        .padding(.bottom, 16)
+        .padding(.vertical, EditorialLayout.sectionVerticalInset)
     }
 
     // MARK: - Empty state

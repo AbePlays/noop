@@ -64,7 +64,7 @@ struct ArchiveIndexView: View {
                     .padding(.top, 14)
             }
             .padding(.horizontal, EditorialLayout.horizontalInset)
-            .padding(.vertical, 18)
+            .padding(.vertical, EditorialLayout.pageTopInset)
         }
         .background(palette.background)
         .refreshable {
@@ -79,42 +79,24 @@ struct ArchiveIndexView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            EditorialKicker(text: "Archive · \(window.rawValue)-day view")
-            Text("The last \(window.rawValue == 7 ? "week" : (window.rawValue == 14 ? "two weeks" : "month")).")
-                .font(EditorialType.screenTitle)
-                .foregroundStyle(palette.ink)
-                .fixedSize(horizontal: false, vertical: true)
-            Text("Explore one measure at a time, then open a day for its full story.")
-                .font(EditorialType.caption)
-                .foregroundStyle(palette.mutedInk)
-                .fixedSize(horizontal: false, vertical: true)
-
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 0) {
+            EditorialPageHeading(
+                kicker: "Archive · \(window.rawValue)-day view",
+                title: "The last \(window.rawValue == 7 ? "week" : (window.rawValue == 14 ? "two weeks" : "month")).",
+                subtitle: "Explore one measure at a time, then open a day for its full story."
+            )
+            HStack(spacing: EditorialLayout.choiceSpacing) {
                 ForEach(EditorialWindow.allCases) { option in
                     let isSelected = window == option
-                    Button {
+                    EditorialChoiceButton(title: option.label, isSelected: isSelected) {
                         window = option
-                    } label: {
-                        Text(option.label)
-                            .font(EditorialType.micro)
-                            .monospacedDigit()
-                            .foregroundStyle(isSelected ? palette.ink : palette.mutedInk)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .overlay {
-                                Rectangle()
-                                    .stroke(isSelected ? palette.ink : palette.rule, lineWidth: 1)
-                            }
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
             .padding(.top, 4)
             .padding(.bottom, 12)
         }
-        .padding(.bottom, 2)
+        .padding(.bottom, EditorialLayout.sectionVerticalInset)
     }
 
     private var periodSummary: some View {
@@ -184,27 +166,16 @@ struct ArchiveIndexView: View {
     }
 
     private var metricSelector: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: EditorialLayout.choiceSpacing) {
             ForEach(ArchiveMetric.allCases) { metric in
                 let isSelected = selectedMetric == metric
-                Button {
+                EditorialChoiceButton(
+                    title: metric.label.uppercased(),
+                    isSelected: isSelected
+                ) {
                     selectedMetric = metric
                     selectedChartDayKey = nil
-                } label: {
-                    Text(metric.label.uppercased())
-                        .font(EditorialType.scaleMono.weight(.medium))
-                        .tracking(0.25)
-                        .foregroundStyle(isSelected ? palette.sage : palette.mutedInk)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 6)
-                        .background(isSelected ? palette.sage.opacity(0.06) : Color.clear)
-                        .overlay {
-                            Rectangle()
-                                .stroke(isSelected ? palette.sage : palette.rule, lineWidth: 1)
-                        }
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
             Spacer(minLength: 0)
         }
@@ -280,11 +251,7 @@ struct ArchiveIndexView: View {
 
     private var recentDaysSection: some View {
         VStack(alignment: .leading, spacing: 7) {
-            HStack {
-                EditorialKicker(text: "Recent days")
-                Spacer()
-                EditorialKicker(text: "Select to open")
-            }
+            EditorialSectionHeading(title: "Recent days", detail: "Select to open")
 
             if recentSummaries.isEmpty {
                 Text("No historical days available yet.")
