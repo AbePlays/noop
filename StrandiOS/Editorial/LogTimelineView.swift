@@ -8,6 +8,9 @@ struct LogTimelineView: View {
     @Environment(\.editorialPalette) private var palette
     let summary: DaySummary?
     let events: [TimelineEvent]
+    let canStepBack: Bool
+    let canStepForward: Bool
+    let onStepDay: (Int) -> Void
     let onAddNote: (String) async -> Void
     let onDeleteJournal: (String) async -> Void
     let onOpenSleep: (String) -> Void
@@ -59,25 +62,56 @@ struct LogTimelineView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .lastTextBaseline) {
-            VStack(alignment: .leading, spacing: 4) {
-                EditorialKicker(text: summary?.shortDateLabel ?? "Journal")
-                Text(summary?.weekdayLabel ?? "Today")
-                    .font(EditorialType.screenTitle)
-                    .foregroundStyle(palette.ink)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 4) {
+                    EditorialKicker(text: summary?.shortDateLabel ?? "Journal")
+                    Text(summary?.weekdayLabel ?? "Today")
+                        .font(EditorialType.screenTitle)
+                        .foregroundStyle(palette.ink)
+                }
+                Spacer()
+                dayStepper
             }
-            Spacer()
-            if let s = summary {
-                let rec = s.recoveryPct.map { "REC \($0)" } ?? "REC —"
-                let str = s.strainDisplay.map { String(format: "STR %.1f", $0) } ?? "STR —"
+
+            if let summary {
+                let rec = summary.recoveryPct.map { "REC \($0)" } ?? "REC —"
+                let str = summary.strainDisplay.map { String(format: "STR %.1f", $0) } ?? "STR —"
                 Text("\(rec) · \(str)")
                     .font(EditorialType.micro)
                     .monospacedDigit()
                     .foregroundStyle(palette.sage)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
         .padding(.horizontal, EditorialLayout.horizontalInset)
         .padding(.vertical, 16)
+    }
+
+    private var dayStepper: some View {
+        HStack(spacing: 10) {
+            Button { onStepDay(-1) } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(canStepBack ? palette.ink : palette.mutedInk.opacity(0.35))
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!canStepBack)
+            .accessibilityLabel("Previous day")
+
+            Button { onStepDay(1) } label: {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(canStepForward ? palette.ink : palette.mutedInk.opacity(0.35))
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!canStepForward)
+            .accessibilityLabel("Next day")
+        }
     }
 
     private func eventRow(_ event: TimelineEvent, isLast: Bool) -> some View {

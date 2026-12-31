@@ -138,6 +138,9 @@ struct EditorialRootView: View {
                 LogTimelineView(
                     summary: store.currentSummary,
                     events: store.timelineEvents(for: store.selectedDayKey),
+                    canStepBack: store.canStepBackward,
+                    canStepForward: store.canStepForward,
+                    onStepDay: { store.stepSelectedDay(by: $0) },
                     onAddNote: { text in
                         await store.addJournalNote(text, repo: repo)
                     },

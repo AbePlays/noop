@@ -48,7 +48,7 @@ All custom UI lives in `StrandiOS/Editorial/`:
 | `EditorialSleepModels.swift` | **Sleep** view models, formatting, verdict/vitals derivation, and `EditorialSleepBuilder` over upstream `SleepModel` / `Night` / `Stages` |
 | `EditorialSleepDemoData.swift` | Dummy-mode sleep nights (good / short / imported states + 30-day history) |
 | `EditorialSleepView.swift` | **Sleep** — single-night page (masthead + stepper, hypnogram / imported-totals box, stage ledger, night vitals, 14-night debt ledger, 30-day trend, empty state) |
-| `LogTimelineView.swift` | **Log** — Timeline Journal (chronological day log with separate nap entries, tappable sleep rows, quick tags & note composer) |
+| `LogTimelineView.swift` | **Log** — date-steppable Timeline Journal (chronological day log with separate nap entries, tappable sleep rows, quick tags & note composer) |
 | `ArchiveIndexView.swift` | **Archive** — focused Recovery / Sleep / HRV / Strain trend, period averages versus the prior period, selected-day jump, and recent days |
 | `EditorialRootView.swift` | Shell owning the five native tabs, Daylight/Night Ink toggle, and sheets for Devices, Editorial Live, and Settings |
 
