@@ -681,13 +681,6 @@ final class EditorialDataStore: ObservableObject {
                 isMuted: false
             )
         }
-        if let day = rawDays.first(where: { $0.day == dayKey }), let steps = day.steps, steps > 0 {
-            return EditorialTodayActivity(
-                text: EditorialTodayNarrative.stepsActivity(steps: steps, activeKcal: day.activeKcalEst),
-                noteCount: noteCount,
-                isMuted: false
-            )
-        }
         if noteCount > 0 {
             return EditorialTodayNarrative.notesOnlyActivity(count: noteCount)
         }
@@ -737,8 +730,17 @@ final class EditorialDataStore: ObservableObject {
             ),
             checkIn: isToday ? checkInDigest(forDayKey: dayKey) : nil,
             calibration: behaviorInsight == nil ? patternCalibration() : nil,
+            steps: steps(forDayKey: dayKey),
             activity: todaySoFar(forDayKey: dayKey)
         )
+    }
+
+    private func steps(forDayKey dayKey: String) -> Int? {
+        if isDemoMode {
+            guard let index = summaries.firstIndex(where: { $0.dayKey == dayKey }) else { return nil }
+            return 5_200 + (index * 1_137 % 7_600)
+        }
+        return rawDays.first(where: { $0.day == dayKey })?.steps
     }
 
     // MARK: - Chronological day timeline

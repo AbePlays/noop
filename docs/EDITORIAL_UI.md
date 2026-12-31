@@ -42,7 +42,7 @@ All custom UI lives in `StrandiOS/Editorial/`:
 | `EditorialModels.swift` | 4-entity schema (`DaySummary`, `SignalReading`, `PersonalBaseline`, `TimelineEvent`) + rolling IQR math + `EditorialTab` (Today · Body · Sleep · Log · Archive) |
 | `EditorialDataStore.swift` | Adapter over `Repository` (`days`, `sleeps`, `workoutRows`, `journalEntries`) + native `noop-journal` writes + sleep-night loading/selection |
 | `EditorialComponents.swift` | Hairlines, proportional sleep stage bar, sparklines, IQR range band bar, top bar |
-| `TodayEditorialView.swift` | **Today** — Daylight Monograph (hero verdict, 3×2 tappable grid: HRV, resting HR, strain, respiratory rate, skin-temperature deviation, sleep debt; metric explanations; sleep bar) |
+| `TodayEditorialView.swift` | **Today** — insight-first Daylight Monograph with recovery drivers, movement/steps, sleep context, daily plan, pattern, and check-in |
 | `BodyBaselineView.swift` | **Body** — live heart-rate entry plus signals grouped by system, with inline meaning/direction guidance, selectable 7/14/30-day personal ranges, expandable trends, and estimated VO₂ max |
 | `EditorialLiveView.swift` | **Live** — Editorial real-time heart-rate readout and recent R–R intervals, with device connection guidance |
 | `EditorialSleepModels.swift` | **Sleep** view models, formatting, verdict/vitals derivation, and `EditorialSleepBuilder` over upstream `SleepModel` / `Night` / `Stages` |

@@ -441,6 +441,7 @@ struct EditorialTodayDigest: Equatable, Sendable {
     let strain: EditorialStrainProgress?
     let checkIn: EditorialCheckInDigest?          // non-nil only on today
     let calibration: EditorialPatternCalibration? // non-nil only when no behavior insight
+    let steps: Int?
     let activity: EditorialTodayActivity
 
     var activityKicker: String { isToday ? "Today so far" : "That day" }
@@ -1001,25 +1002,13 @@ enum EditorialTodayNarrative {
         return parts.joined(separator: " · ")
     }
 
-    /// "Steps · 8,420" plus active energy when present.
-    static func stepsActivity(steps: Int, activeKcal: Double?) -> String {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        let stepsText = formatter.string(from: NSNumber(value: steps)) ?? "\(steps)"
-        var text = "Steps · \(stepsText)"
-        if let activeKcal, activeKcal >= 1 {
-            text += " · \(Int(activeKcal.rounded())) kcal"
-        }
-        return text
-    }
-
     /// Journal-only fallback: the note count moves into the line so it is not shown twice.
     static func notesOnlyActivity(count: Int) -> EditorialTodayActivity {
         let text = count == 1 ? "1 note logged" : "\(count) notes logged"
         return EditorialTodayActivity(text: text, noteCount: 0, isMuted: false)
     }
 
-    /// Empty fallback for a day with no workout, steps, or notes.
+    /// Empty fallback for a day with no workout or notes.
     static func nothingActivity(isToday: Bool) -> EditorialTodayActivity {
         EditorialTodayActivity(
             text: isToday ? "Nothing logged yet today" : "Nothing logged that day",

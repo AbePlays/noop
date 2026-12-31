@@ -32,6 +32,8 @@ struct TodayEditorialView: View {
                     EditorialRule()
                     sleepSection(summary)
                     EditorialRule()
+                    stepsSection
+                    EditorialRule()
                     if let dailyPlan { dailyPlanSection(dailyPlan, digest.strain) }
                     if let behaviorInsight {
                         behaviorInsightSection(behaviorInsight)
@@ -770,6 +772,36 @@ struct TodayEditorialView: View {
         }
         .padding(.horizontal, EditorialLayout.horizontalInset)
         .padding(.vertical, 15)
+    }
+
+    private var stepsSection: some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                EditorialKicker(text: "Steps")
+                if let steps = digest.steps {
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Text(NumberFormatter.localizedString(from: NSNumber(value: steps), number: .decimal))
+                            .font(.system(size: 30, weight: .regular, design: .serif))
+                            .monospacedDigit()
+                            .foregroundStyle(palette.ink)
+                        Text("steps")
+                            .font(EditorialType.caption)
+                            .foregroundStyle(palette.mutedInk)
+                    }
+                } else {
+                    Text("No step count available")
+                        .font(EditorialType.caption)
+                        .foregroundStyle(palette.mutedInk)
+                        .padding(.top, 2)
+                }
+            }
+            Spacer()
+            Image(systemName: "figure.walk")
+                .font(.system(size: 20, weight: .regular))
+                .foregroundStyle(palette.sage)
+        }
+        .padding(.horizontal, EditorialLayout.horizontalInset)
+        .padding(.vertical, 13)
     }
 
     private var emptyState: some View {
