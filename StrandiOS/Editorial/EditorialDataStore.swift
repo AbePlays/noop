@@ -28,6 +28,8 @@ final class EditorialDataStore: ObservableObject {
     private var demoJournalEntries: [JournalEntry] = []                   // demo-only check-in overlay
     private var importedSleepDays: Set<String> = []
     private var demoImportedSleepDays: Set<String> = []
+    private var appleStepsByDay: [String: Int] = [:]
+    private var estimatedStepsByDay: [String: Int] = [:]
 
     private static let dayParser: DateFormatter = {
         let f = DateFormatter()
@@ -72,6 +74,8 @@ final class EditorialDataStore: ObservableObject {
             self.demoJournalEntries = []
             self.importedSleepDays = []
             self.demoImportedSleepDays = EditorialSleepDemoData.importedDayKeys(summaries: dataset.summaries)
+            self.appleStepsByDay = [:]
+            self.estimatedStepsByDay = [:]
             self.sleepsByDay = [:]
             let demoNights = EditorialSleepDemoData.generate(summaries: dataset.summaries)
             self.sleepNights = demoNights
@@ -96,8 +100,12 @@ final class EditorialDataStore: ObservableObject {
             return
         }
 
+        async let appleRowsTask = repo.appleDailyRows()
+        async let estimatedStepsTask = repo.exploreSeries(key: "steps_est", source: "my-whoop")
         let loadedWorkouts = await repo.workoutRows(days: 120)
         let loadedJournal = await repo.journalEntries(days: 120)
+        let appleRows = await appleRowsTask
+        let estimatedSteps = await estimatedStepsTask
         let days = repo.days.sorted { $0.day < $1.day }
         let sleeps = repo.sleeps
         let allSessions = await repo.allSleepSessions()
@@ -114,6 +122,14 @@ final class EditorialDataStore: ObservableObject {
         let nights = EditorialSleepBuilder.build(inputs: sleepInputs)
 
         self.rawDays = days
+        self.appleStepsByDay = Dictionary(
+            appleRows.compactMap { row in row.steps.map { (row.day, $0) } },
+            uniquingKeysWith: { _, latest in latest }
+        )
+        self.estimatedStepsByDay = Dictionary(
+            estimatedSteps.map { ($0.day, Int($0.value.rounded())) },
+            uniquingKeysWith: { _, latest in latest }
+        )
         self.workouts = loadedWorkouts
         self.journalEntries = loadedJournal
         self.demoJournalEntries = []
@@ -735,12 +751,21 @@ final class EditorialDataStore: ObservableObject {
         )
     }
 
-    private func steps(forDayKey dayKey: String) -> Int? {
+    private func steps(forDayKey dayKey: String) -> EditorialStepCount? {
         if isDemoMode {
             guard let index = summaries.firstIndex(where: { $0.dayKey == dayKey }) else { return nil }
-            return 5_200 + (index * 1_137 % 7_600)
+            return EditorialStepCount(count: 5_200 + (index * 1_137 % 7_600), isEstimated: false)
         }
-        return rawDays.first(where: { $0.day == dayKey })?.steps
+        if let count = rawDays.first(where: { $0.day == dayKey })?.steps {
+            return EditorialStepCount(count: count, isEstimated: false)
+        }
+        if let count = appleStepsByDay[dayKey] {
+            return EditorialStepCount(count: count, isEstimated: false)
+        }
+        if let count = estimatedStepsByDay[dayKey] {
+            return EditorialStepCount(count: count, isEstimated: true)
+        }
+        return nil
     }
 
     // MARK: - Chronological day timeline

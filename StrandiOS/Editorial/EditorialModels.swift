@@ -428,6 +428,11 @@ struct EditorialTodayActivity: Equatable, Sendable {
     let isMuted: Bool        // true for the "Nothing logged yet today" fallback
 }
 
+struct EditorialStepCount: Equatable, Sendable {
+    let count: Int
+    let isEstimated: Bool
+}
+
 /// Presentation-only bundle of the derived Today v3 values, computed from one store snapshot.
 struct EditorialTodayDigest: Equatable, Sendable {
     let dayKey: String
@@ -441,7 +446,7 @@ struct EditorialTodayDigest: Equatable, Sendable {
     let strain: EditorialStrainProgress?
     let checkIn: EditorialCheckInDigest?          // non-nil only on today
     let calibration: EditorialPatternCalibration? // non-nil only when no behavior insight
-    let steps: Int?
+    let steps: EditorialStepCount?
     let activity: EditorialTodayActivity
 
     var activityKicker: String { isToday ? "Today so far" : "That day" }

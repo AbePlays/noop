@@ -757,11 +757,11 @@ struct TodayEditorialView: View {
                 EditorialKicker(text: "Steps")
                 if let steps = digest.steps {
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Text(NumberFormatter.localizedString(from: NSNumber(value: steps), number: .decimal))
+                        Text(NumberFormatter.localizedString(from: NSNumber(value: steps.count), number: .decimal))
                             .font(.system(size: 30, weight: .regular, design: .serif))
                             .monospacedDigit()
                             .foregroundStyle(palette.ink)
-                        Text("steps")
+                        Text(steps.isEstimated ? "est. steps" : "steps")
                             .font(EditorialType.caption)
                             .foregroundStyle(palette.mutedInk)
                     }
