@@ -20,16 +20,13 @@ struct EditorialSleepView: View {
     /// -1 steps to the newer night, +1 to the older night.
     let onStep: (Int) -> Void
     let onRefresh: () async -> Void
-    let onMarkAwake: (EditorialSleepCorrection) async -> Bool
-    let onUndoMarkAwake: () async -> Bool
+    let onApplyInclusions: ([SleepInclusionChange]) async -> Bool
 
-    @State private var isCorrecting = false
     @State private var isCorrectionSheetPresented = false
-    @State private var undoCorrectionLabel: String?
     @State private var correctionAlert: CorrectionAlert?
 
     private enum CorrectionAlert: String, Identifiable {
-        case undoFailed
+        case applyFailed
 
         var id: String { rawValue }
     }
@@ -78,16 +75,11 @@ struct EditorialSleepView: View {
         .refreshable {
             await onRefresh()
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if let undoCorrectionLabel {
-                correctionUndoBanner(undoCorrectionLabel)
-            }
-        }
         .alert(item: $correctionAlert) { alert in
             switch alert {
-            case .undoFailed:
+            case .applyFailed:
                 Alert(
-                    title: Text("Couldn’t restore sleep entry"),
+                    title: Text("Couldn’t apply sleep changes"),
                     dismissButton: .default(Text("OK"))
                 )
             }
@@ -96,20 +88,20 @@ struct EditorialSleepView: View {
             if let night {
                 let intervals = corrections(for: night)
                 let compactSheetHeight = min(
-                    620,
-                    330 + CGFloat(intervals.count) * 90 + (undoCorrectionLabel == nil ? 0 : 48)
+                    680,
+                    330 + CGFloat(intervals.count) * 96
                 )
+                let totalAsleepMin = night.hasStages || night.napMin != nil
+                    ? (night.hasStages ? night.asleepMin : 0) + (night.napMin ?? 0)
+                    : nil
                 EditorialSleepCorrectionSheet(
                     nightLabel: night.upperDateLabel,
-                    asleepLabel: night.hasStages
-                        ? EditorialSleepFormat.hoursMinutes(night.asleepMin)
-                        : "—",
+                    totalAsleepMin: totalAsleepMin,
                     intervals: intervals,
-                    undoCorrectionLabel: undoCorrectionLabel,
-                    onMarkAwake: markCorrectionAwake,
-                    onUndoMarkAwake: performSleepUndo
+                    onApplyInclusions: onApplyInclusions
                 )
                 .environment(\.editorialPalette, palette)
+                .id(night.dayKey)
                 .editorialSheet(
                     palette: palette,
                     detents: [.height(compactSheetHeight), .large]
@@ -358,7 +350,7 @@ struct EditorialSleepView: View {
                     Text("Review sleep record")
                         .font(EditorialType.sleepBody.weight(.medium))
                         .foregroundStyle(palette.ink)
-                    Text("Correct an interval recorded as sleep")
+                    Text("Choose which recorded intervals count as sleep.")
                         .font(EditorialType.caption)
                         .foregroundStyle(palette.mutedInk)
                 }
@@ -373,34 +365,12 @@ struct EditorialSleepView: View {
         .buttonStyle(.plain)
         .padding(.horizontal, EditorialLayout.horizontalInset)
         .accessibilityLabel(Text("Review sleep record"))
-        .accessibilityHint(Text("Correct an interval recorded as sleep"))
+        .accessibilityHint(Text("Choose which recorded intervals count as sleep."))
     }
 
     private func corrections(for night: EditorialSleepNight) -> [EditorialSleepCorrection] {
         (night.mainCorrections + night.naps.compactMap(\.correction))
             .sorted { $0.startTs < $1.startTs }
-    }
-
-    private func markCorrectionAwake(_ correction: EditorialSleepCorrection) async -> Bool {
-        guard !isCorrecting else { return false }
-        isCorrecting = true
-        let removed = await onMarkAwake(correction)
-        isCorrecting = false
-        if removed {
-            undoCorrectionLabel = correction.label
-        }
-        return removed
-    }
-
-    private func performSleepUndo() async -> Bool {
-        guard !isCorrecting else { return false }
-        isCorrecting = true
-        let restored = await onUndoMarkAwake()
-        isCorrecting = false
-        if restored {
-            undoCorrectionLabel = nil
-        }
-        return restored
     }
 
     private func napRow(_ nap: EditorialSleepNap, index: Int) -> some View {
@@ -414,6 +384,9 @@ struct EditorialSleepView: View {
                     Text(nap.windowLabel)
                         .font(EditorialType.sleepBody)
                         .foregroundStyle(palette.mutedInk)
+                    if !nap.isIncluded {
+                        EditorialKicker(text: "Not included", color: palette.mutedInk)
+                    }
                 }
                 Spacer(minLength: 8)
                 VStack(alignment: .trailing, spacing: 2) {
@@ -431,37 +404,6 @@ struct EditorialSleepView: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(napLabel)
         .accessibilityValue("\(duration) asleep, \(nap.windowLabel)")
-    }
-
-    private func correctionUndoBanner(_ label: String) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(palette.sage)
-            Text("Marked awake · \(label)")
-                .font(EditorialType.caption)
-                .foregroundStyle(palette.ink)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            Spacer(minLength: 4)
-            Button("Undo") {
-                guard !isCorrecting else { return }
-                Task {
-                    if !(await performSleepUndo()) {
-                        correctionAlert = .undoFailed
-                    }
-                }
-            }
-            .font(EditorialType.caption.weight(.medium))
-            .foregroundStyle(palette.sage)
-            .disabled(isCorrecting)
-            .accessibilityLabel(Text("Undo sleep correction"))
-        }
-        .padding(.horizontal, EditorialLayout.horizontalInset)
-        .padding(.vertical, 10)
-        .background(palette.paper)
-        .overlay(alignment: .top) {
-            EditorialRule()
-        }
     }
 
     private func sleepSplitCell(_ label: LocalizedStringKey, value: String) -> some View {
@@ -1156,38 +1098,25 @@ private struct EditorialSleepCorrectionSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let nightLabel: String
-    let asleepLabel: String
+    let totalAsleepMin: Double?
     let intervals: [EditorialSleepCorrection]
-    let undoCorrectionLabel: String?
-    let onMarkAwake: (EditorialSleepCorrection) async -> Bool
-    let onUndoMarkAwake: () async -> Bool
+    let onApplyInclusions: ([SleepInclusionChange]) async -> Bool
 
-    @State private var displayedIntervals: [EditorialSleepCorrection]
-    @State private var lastRemovedCorrection: EditorialSleepCorrection?
-    @State private var workingCorrectionId: Int?
-    @State private var isUndoing = false
-    @State private var failure: CorrectionFailure?
-
-    private enum CorrectionFailure: String, Identifiable {
-        case remove
-        case restore
-
-        var id: String { rawValue }
-    }
+    @State private var draftIncluded: [Int: Bool]
+    @State private var isApplying = false
+    @State private var failure = false
 
     init(nightLabel: String,
-         asleepLabel: String,
+         totalAsleepMin: Double?,
          intervals: [EditorialSleepCorrection],
-         undoCorrectionLabel: String?,
-         onMarkAwake: @escaping (EditorialSleepCorrection) async -> Bool,
-         onUndoMarkAwake: @escaping () async -> Bool) {
+         onApplyInclusions: @escaping ([SleepInclusionChange]) async -> Bool) {
         self.nightLabel = nightLabel
-        self.asleepLabel = asleepLabel
+        self.totalAsleepMin = totalAsleepMin
         self.intervals = intervals
-        self.undoCorrectionLabel = undoCorrectionLabel
-        self.onMarkAwake = onMarkAwake
-        self.onUndoMarkAwake = onUndoMarkAwake
-        _displayedIntervals = State(initialValue: intervals)
+        self.onApplyInclusions = onApplyInclusions
+        _draftIncluded = State(initialValue: Dictionary(
+            uniqueKeysWithValues: intervals.map { ($0.id, $0.isIncluded) }
+        ))
     }
 
     var body: some View {
@@ -1204,14 +1133,14 @@ private struct EditorialSleepCorrectionSheet: View {
                         .font(EditorialType.screenTitle)
                         .foregroundStyle(palette.ink)
                     Spacer(minLength: 8)
-                    Button("Done") { dismiss() }
+                    Button(hasDraftChanges ? "Cancel" : "Done") { dismiss() }
                         .font(EditorialType.caption.weight(.medium))
                         .foregroundStyle(palette.sage)
-                        .disabled(workingCorrectionId != nil || isUndoing)
+                        .disabled(isApplying)
                 }
                 .padding(.top, 6)
 
-                Text("Choose a period you remember being awake.")
+                Text("Choose which recorded intervals count as sleep.")
                     .font(EditorialType.body)
                     .foregroundStyle(palette.mutedInk)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1223,25 +1152,29 @@ private struct EditorialSleepCorrectionSheet: View {
                 HStack(alignment: .firstTextBaseline) {
                     EditorialKicker(text: "Total asleep")
                     Spacer()
-                    Text(asleepLabel)
+                    Text(previewAsleepMin.map(EditorialSleepFormat.hoursMinutes) ?? "—")
                         .font(EditorialType.sleepSectionBig)
                         .monospacedDigit()
                         .foregroundStyle(palette.ink)
                 }
-                .padding(.vertical, 11)
+                .padding(.top, 11)
+                Text(inclusionSummary)
+                    .font(EditorialType.caption)
+                    .foregroundStyle(palette.mutedInk)
+                    .padding(.bottom, 11)
 
                 EditorialSectionHeading(
                     title: "Recorded intervals",
                     bottomInset: EditorialLayout.sectionHeadingGap
                 )
                 .padding(.top, EditorialLayout.sectionVerticalInset)
-                if displayedIntervals.isEmpty {
+                if intervals.isEmpty {
                     Text("No correctable intervals remain for this night.")
                         .font(EditorialType.caption)
                         .foregroundStyle(palette.mutedInk)
                         .padding(.vertical, 12)
                 } else {
-                    ForEach(Array(displayedIntervals.enumerated()), id: \.element.id) { index, interval in
+                    ForEach(Array(intervals.enumerated()), id: \.element.id) { index, interval in
                         if index > 0 {
                             EditorialRule()
                         }
@@ -1249,131 +1182,135 @@ private struct EditorialSleepCorrectionSheet: View {
                     }
                 }
 
-                Text("Marking a period awake removes it from this record and recalculates sleep metrics.")
+                Text("Excluded intervals stay in your records and can be included again at any time.")
                     .font(EditorialType.caption)
                     .foregroundStyle(palette.mutedInk)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 12)
 
-                if let undoCorrectionLabel {
-                    EditorialRule()
-                        .padding(.top, 12)
-                    HStack(spacing: 10) {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(palette.sage)
-                        Text("Marked awake · \(undoCorrectionLabel)")
-                            .font(EditorialType.caption)
-                            .foregroundStyle(palette.ink)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        Spacer(minLength: 4)
-                        Button("Undo") {
-                            undoCorrection()
-                        }
-                        .font(EditorialType.caption.weight(.medium))
-                        .foregroundStyle(palette.sage)
-                        .disabled(isUndoing || workingCorrectionId != nil)
-                    }
-                    .padding(.vertical, 10)
-                }
             }
             .padding(.horizontal, EditorialLayout.sheetInset)
             .padding(.top, EditorialLayout.sheetTopInset)
             .padding(.bottom, EditorialLayout.sheetBottomInset)
         }
         .background(palette.background)
-        .onChange(of: intervals) { _, updated in
-            displayedIntervals = updated
-        }
-        .alert(item: $failure) { error in
-            switch error {
-            case .remove:
-                Alert(
-                    title: Text("Couldn’t remove sleep entry"),
-                    dismissButton: .default(Text("OK"))
-                )
-            case .restore:
-                Alert(
-                    title: Text("Couldn’t restore sleep entry"),
-                    dismissButton: .default(Text("OK"))
-                )
+        .onChange(of: intervals) { previous, updated in
+            let changedNight = previous.map(\.id) != updated.map(\.id)
+            if changedNight || !hasDraftChanges || isApplying {
+                draftIncluded = Dictionary(uniqueKeysWithValues: updated.map { ($0.id, $0.isIncluded) })
             }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Button(action: applyChanges) {
+                HStack(spacing: 8) {
+                    if isApplying {
+                        ProgressView()
+                            .tint(hasDraftChanges ? palette.background : palette.mutedInk)
+                    }
+                    Text("Apply changes")
+                        .font(EditorialType.body.weight(.medium))
+                }
+                .frame(maxWidth: .infinity, minHeight: EditorialLayout.controlHitTarget)
+                .foregroundStyle(hasDraftChanges ? palette.background : palette.mutedInk)
+                .background(hasDraftChanges ? palette.sage : palette.paper)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(isApplying || !hasDraftChanges)
+            .padding(.horizontal, EditorialLayout.sheetInset)
+            .padding(.top, 10)
+            .padding(.bottom, 8)
+            .background(palette.background)
+        }
+        .alert("Couldn’t apply sleep changes", isPresented: $failure) {
+            Button("OK", role: .cancel) {}
         }
     }
 
     private func intervalRow(_ interval: EditorialSleepCorrection) -> some View {
-        let duration = EditorialSleepFormat.hoursMinutes(
-            Double(max(0, interval.endTs - interval.startTs)) / 60.0
-        )
+        let isIncluded = draftIncluded[interval.id, default: interval.isIncluded]
         return VStack(alignment: .leading, spacing: 9) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(interval.label)
                     .font(EditorialType.sleepBody)
-                    .foregroundStyle(palette.ink)
+                    .foregroundStyle(isIncluded ? palette.ink : palette.mutedInk)
                     .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 4)
-                EditorialKicker(text: duration)
             }
-            Button {
-                markAwake(interval)
-            } label: {
-                Group {
-                    if workingCorrectionId == interval.id {
-                        ProgressView()
-                            .tint(palette.hot)
-                    } else {
-                        Text("Mark this period awake")
-                            .font(EditorialType.micro.weight(.medium))
-                            .tracking(0.35)
-                            .textCase(.uppercase)
-                            .foregroundStyle(palette.hot)
-                    }
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(isIncluded ? "Included" : "Not included")
+                        .font(EditorialType.caption.weight(.medium))
+                        .foregroundStyle(isIncluded ? palette.sage : palette.mutedInk)
+                    Text("Include in sleep")
+                        .font(EditorialType.micro)
+                        .foregroundStyle(palette.mutedInk)
                 }
-                .frame(maxWidth: .infinity, minHeight: EditorialLayout.controlHitTarget)
-                .overlay {
-                    Rectangle().stroke(palette.rule, lineWidth: 1)
-                }
-                .contentShape(Rectangle())
+                Spacer()
+                Toggle(
+                    "Include in sleep",
+                    isOn: Binding(
+                        get: { draftIncluded[interval.id, default: interval.isIncluded] },
+                        set: { draftIncluded[interval.id] = $0 }
+                    )
+                )
+                .labelsHidden()
+                .tint(palette.sage)
+                .accessibilityLabel(Text("Include in sleep · \(interval.label)"))
+                .accessibilityValue(Text(isIncluded ? "Included" : "Not included"))
             }
-            .buttonStyle(.plain)
-            .disabled(workingCorrectionId != nil || isUndoing)
-            .accessibilityLabel(Text("Mark awake · \(interval.label)"))
+            .frame(minHeight: EditorialLayout.controlHitTarget)
         }
         .padding(.vertical, 12)
     }
 
-    private func markAwake(_ interval: EditorialSleepCorrection) {
-        guard workingCorrectionId == nil, !isUndoing else { return }
-        workingCorrectionId = interval.id
-        Task {
-            let removed = await onMarkAwake(interval)
-            workingCorrectionId = nil
-            if removed {
-                lastRemovedCorrection = interval
-                withAnimation(.easeInOut(duration: 0.18)) {
-                    displayedIntervals.removeAll { $0.id == interval.id }
-                }
-            } else {
-                failure = .remove
-            }
+    private var hasDraftChanges: Bool {
+        intervals.contains { draftIncluded[$0.id, default: $0.isIncluded] != $0.isIncluded }
+    }
+
+    private var changes: [SleepInclusionChange] {
+        intervals.compactMap { interval in
+            let included = draftIncluded[interval.id, default: interval.isIncluded]
+            guard included != interval.isIncluded else { return nil }
+            return SleepInclusionChange(
+                startTs: interval.detectedStartTs,
+                endTs: interval.endTs,
+                isIncluded: included
+            )
         }
     }
 
-    private func undoCorrection() {
-        guard !isUndoing, workingCorrectionId == nil else { return }
-        isUndoing = true
+    private var previewAsleepMin: Double? {
+        guard var total = totalAsleepMin else { return nil }
+        for change in changes {
+            guard let interval = intervals.first(where: { $0.detectedStartTs == change.startTs }),
+                  let asleepMin = interval.asleepMin else {
+                return nil
+            }
+            total += change.isIncluded ? asleepMin : -asleepMin
+        }
+        return max(0, total)
+    }
+
+    private var inclusionSummary: String {
+        let includedCount = intervals.filter { draftIncluded[$0.id, default: $0.isIncluded] }.count
+        let excludedCount = intervals.count - includedCount
+        return String.localizedStringWithFormat(
+            String(localized: "%lld included · %lld not included"),
+            Int64(includedCount),
+            Int64(excludedCount)
+        )
+    }
+
+    private func applyChanges() {
+        guard !isApplying, !changes.isEmpty else { return }
+        isApplying = true
         Task {
-            let restored = await onUndoMarkAwake()
-            isUndoing = false
-            if restored {
-                if let lastRemovedCorrection,
-                   !displayedIntervals.contains(where: { $0.id == lastRemovedCorrection.id }) {
-                    displayedIntervals.append(lastRemovedCorrection)
-                    displayedIntervals.sort { $0.startTs < $1.startTs }
-                }
-                lastRemovedCorrection = nil
+            let applied = await onApplyInclusions(changes)
+            isApplying = false
+            if applied {
+                dismiss()
             } else {
-                failure = .restore
+                failure = true
             }
         }
     }

@@ -103,7 +103,7 @@ final class IntelligenceEngine: ObservableObject {
         "hrvBaseline", "rhrBaseline", "age", "sex", "stepTicksPerStep", "maxHROverride",
         "tzOffset", "sleepNeedHours", "sleepConsistency", "habitualMidsleep",
         "experimentalSleepV2", "motionAwareWake", "deepHrvWindow", "spo2CandidateDisplay",
-        "effortMethod", "dayCycleMode",
+        "effortMethod", "dayCycleMode", "excludedSleepWindows",
     ]
 
     /// Which config field(s) moved between two signatures, for the `configDropped` tally.
@@ -993,10 +993,12 @@ final class IntelligenceEngine: ObservableObject {
         // Returns nil under `habitualMinDays` of history → cold-start: every `analyzeDay`/`sleepEditedDaily`
         // call below stays on the overnight-band bonus. The same value threads into both seams so analytics
         // and the Sleep tab resolve to the identical block. (#547)
+        let excludedSleepWindows = repo.excludedSleepWindows()
         let (habitualMidsleepSec, nightlyHours) = await Self.computeHabitualSleep(
             store: store, importedId: deviceId, computedId: deviceId + "-noop",
             windowStart: nowLocalMidnight - maxDays * 86_400 - StreamReadCap.lookbackSeconds,
-            windowEnd: now, finishedBefore: nowLocalMidnight, offsetSec: tzOffset)
+            windowEnd: now, finishedBefore: nowLocalMidnight, offsetSec: tzOffset,
+            excludedSleepWindows: excludedSleepWindows)
         // Wave 0 (SL1/T1): personal sleep REGULARITY + population-anchored NEED, computed ONCE from the
         // trailing per-night durations and threaded to every analyzeDay below (mirrors the midsleep
         // learner just above — one personal trait per run, applied to the whole re-scored history so
@@ -1115,6 +1117,7 @@ final class IntelligenceEngine: ObservableObject {
             // window of days scored by a recipe the user just turned off, with nothing to explain it.
             "\(effortMethodGlobal)",
             dayCycleMode.rawValue,
+            excludedSleepWindows.map { "\($0.start):\($0.end)" }.sorted().joined(separator: ","),
         ].joined(separator: "|")
         // Drop the whole cache on a config change, then snapshot it into a Sendable `let` for the detached
         // loop (the engine is @MainActor; the loop can't touch `self`). The loop returns the updated cache
@@ -1442,7 +1445,8 @@ final class IntelligenceEngine: ObservableObject {
                     .map { (ts: $0.ts, state: $0.state) } ?? []
                 if bandSleepState.isEmpty {
                     bandSleepState = await Self.bandSleepStateSamples(computedId: computedId,
-                                                                     from: from, to: to, store: store)
+                                                                     from: from, to: to, store: store,
+                                                                     excludedSleepWindows: excludedSleepWindows)
                 }
 
                 // #690: read the experimental-V2 toggle ONCE here (off the detached executor, matching the
@@ -1559,6 +1563,7 @@ final class IntelligenceEngine: ObservableObject {
                                                      // #804 Fix A: the owner's own device-provided hypnogram
                                                      // (empty for WHOOP / non-ring days → default path).
                                                      providedSleep: providedSleep,
+                                                     excludedSleepWindows: excludedSleepWindows,
                                                      traceSink: traceSink,
                                                      hrvTraceSink: hrvTraceSink,
                                                      // Per-window HRV detail ONLY for the most-recent night
@@ -2172,6 +2177,7 @@ final class IntelligenceEngine: ObservableObject {
             now: now,
             offsetSec: tzOffset,
             habitualMidsleepSec: habitualMidsleepSec,
+            excludedSleepWindows: excludedSleepWindows,
             ticksPerStep: up.stepTicksPerStep,
             mode: dayCycleMode,
             cache: dayCycleCache,
@@ -2885,7 +2891,7 @@ final class IntelligenceEngine: ObservableObject {
         // from regenerating, mirroring the dismissed-WORKOUT guard above. Overlap (not exact startTs)
         // because a re-detected onset drifts as more raw data arrives. (Android twin: dismissedWindows.)
         let dismissedWindows = repo.dismissedSleepWindows()
-        let skipWindows = editedWindows + dismissedWindows
+        let skipWindows = editedWindows + dismissedWindows + excludedSleepWindows
         let cachedSleepKept = cachedSleep.filter { s in
             !skipWindows.contains { s.startTs < $0.end && $0.start < s.endTs }   // time-overlap test
         }
@@ -2969,6 +2975,7 @@ final class IntelligenceEngine: ObservableObject {
                                                                  to: now, limit: 4000)) ?? []
             let healable = storedSessions.filter {
                 (oldestDay...newestDay).contains(AnalyticsEngine.dayString($0.endTs, offsetSec: tzOffset))
+                    && !SleepInclusionSpans.isExcluded(startTs: $0.startTs, windows: excludedSleepWindows)
             }
             let witness = SleepSessionDedup.healWitness(for: healId, computedId: computedId, keptStarts: keptStarts)
             let sweep = SleepSessionDedup.dedupe(healable, freshStarts: witness)
@@ -3474,7 +3481,9 @@ final class IntelligenceEngine: ObservableObject {
     /// `nonisolated static` (FIX 1): touches only the `store` actor + value params, so the off-main scan
     /// loop calls it without hopping back to the main actor each iteration. Logic identical.
     nonisolated static func bandSleepStateSamples(computedId: String, from: Int, to: Int,
-                                                  store: WhoopStore) async -> [(ts: Int, state: Int)] {
+                                                  store: WhoopStore,
+                                                  excludedSleepWindows: [(start: Int, end: Int)] = [])
+        async -> [(ts: Int, state: Int)] {
         let epochS = 30
         // #899: collapse overlapping timebase-shifted duplicates BEFORE consuming band state. A stale
         // re-banked copy of the night would otherwise feed "asleep" epochs at the OLD times into the H7
@@ -3482,7 +3491,9 @@ final class IntelligenceEngine: ObservableObject {
         // witness here); the store itself is healed post-upsert in analyzeRecent.
         let sessions = SleepSessionDedup.dedupe(
             (try? await store.sleepSessions(deviceId: computedId, from: from, to: to,
-                                            limit: 4000)) ?? []).kept
+                                            limit: 4000)) ?? []).kept.filter {
+            !SleepInclusionSpans.isExcluded(startTs: $0.startTs, windows: excludedSleepWindows)
+        }
         // One range read of the window's banked band state, keyed by startTs, instead of a single-row SELECT
         // per kept session. We still expand ONLY the kept (deduped) sessions, in order, so the output is
         // identical to the old per-session loop — just without the N round-trips.
@@ -3514,7 +3525,8 @@ final class IntelligenceEngine: ObservableObject {
     /// Internal rather than private only so a test can drive the `finishedBefore` cutoff directly.
     static func computeHabitualSleep(
         store: WhoopStore, importedId: String, computedId: String,
-        windowStart: Int, windowEnd: Int, finishedBefore: Int, offsetSec: Int
+        windowStart: Int, windowEnd: Int, finishedBefore: Int, offsetSec: Int,
+        excludedSleepWindows: [(start: Int, end: Int)] = []
     ) async -> (midsleepSec: Int?, nightlyHours: [Double]) {
         let imported = (try? await store.sleepSessions(deviceId: importedId, from: windowStart,
                                                        to: windowEnd, limit: 4000)) ?? []
@@ -3526,7 +3538,10 @@ final class IntelligenceEngine: ObservableObject {
         // then steered the main-night pick (day assignment) to the stale block. The same collapse also
         // covers an imported night and its computed twin (the longest capture wins, exactly what the
         // per-day length rule chose anyway).
-        let merged = SleepSessionDedup.dedupe(imported + computed).kept.filter { $0.endTs < finishedBefore }
+        let merged = SleepSessionDedup.dedupe(imported + computed).kept.filter {
+            $0.endTs < finishedBefore
+                && !SleepInclusionSpans.isExcluded(startTs: $0.startTs, windows: excludedSleepWindows)
+        }
         // Longest block per LOCAL day (naps drop out), chosen by in-bed SPAN — reused for BOTH the
         // midsleep learner and the per-night durations (Wave 0 · SL1/T1), so the two can never read a
         // different history. For the DURATIONS we keep TST (span × efficiency), NOT the in-bed span:

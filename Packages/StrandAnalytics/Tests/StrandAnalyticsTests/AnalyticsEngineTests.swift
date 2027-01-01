@@ -112,6 +112,27 @@ final class AnalyticsEngineTests: XCTestCase {
         XCTAssertEqual(result.cachedSleep[0].restingHr, 50)
     }
 
+    func testExcludedSleepIntervalIsRemovedFromDailySleepMetrics() {
+        let day = "2021-06-15"
+        let n = night(endDay: day, hours: 7)
+        let result = AnalyticsEngine.analyzeDay(
+            day: day,
+            hr: n.hr,
+            rr: n.rr,
+            gravity: n.gravity,
+            profile: UserProfile(age: 30),
+            excludedSleepWindows: [(start: n.start, end: n.end)]
+        )
+
+        XCTAssertTrue(result.sleepSessions.isEmpty)
+        XCTAssertTrue(result.cachedSleep.isEmpty)
+        XCTAssertNil(result.daily.totalSleepMin)
+        XCTAssertNil(result.daily.efficiency)
+        XCTAssertNil(result.daily.deepMin)
+        XCTAssertNil(result.daily.remMin)
+        XCTAssertNil(result.daily.lightMin)
+    }
+
     func testAnalyzeDayColdStartRecoveryNil() {
         // No baselines supplied → recovery is nil (cold-start gate).
         let day = "2021-06-16"

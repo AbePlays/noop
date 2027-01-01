@@ -834,7 +834,7 @@ struct TestCentreView: View {
                 return
             }
             let walker = SkinTempBackfillWalker(store: store)
-            let result = await walker.runBackfill()
+            let result = await walker.runBackfill(excludedSleepWindows: model.repo.excludedSleepWindows())
             let anchorNote = result.windowAnchorRaw != nil
                 ? "anchor from current window"
                 : "no 4.0 anchor (5/MG or too few worn samples)"

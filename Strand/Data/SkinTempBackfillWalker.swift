@@ -71,7 +71,8 @@ actor SkinTempBackfillWalker {
     ///   - tzOffsetSeconds: seconds east of UTC, for local-day → unix-seconds conversion.
     func runPage(page: Int, pageSize: Int = 50,
                  windowAnchorRaw: Double?,
-                 tzOffsetSeconds: Int) async -> PassResult {
+                 tzOffsetSeconds: Int,
+                 excludedSleepWindows: [(start: Int, end: Int)] = []) async -> PassResult {
         // 1. Find candidate nights: computed rows with a deviation but no absolute.
         let candidates = await candidateNights()
         let pageCandidates = SkinTempBackfill.page(candidates, page: page, pageSize: pageSize)
@@ -116,7 +117,14 @@ actor SkinTempBackfillWalker {
             let persisted = (try? await store.sleepSessions(
                 deviceId: owner, from: candidate.from, to: candidate.to,
                 limit: 4000)) ?? []
-            let sessions = persisted.compactMap { AnalyticsEngine.sleepSession(fromProvided: $0) }
+            let includedPersisted = persisted.filter {
+                !SleepInclusionSpans.isExcluded(startTs: $0.startTs, windows: excludedSleepWindows)
+            }
+            if !persisted.isEmpty && includedPersisted.isEmpty {
+                declined.append(DeclinedNight(day: candidate.day, reason: "sleep-excluded"))
+                continue
+            }
+            let sessions = includedPersisted.compactMap { AnalyticsEngine.sleepSession(fromProvided: $0) }
 
             // Compute the local-midnight unix seconds for this day (the day key is local, so the
             // midnight is the UTC midnight of (dayStart + tzOffset)). The scoring pass uses the same
@@ -210,7 +218,8 @@ actor SkinTempBackfillWalker {
     ///
     /// `maxDays` mirrors the scoring pass's window (default 21). `maxPages` caps the per-pass cost
     /// (default 10 pages × 50 nights = 500 nights, plenty for any install).
-    func runBackfill(maxDays: Int = 21, maxPages: Int = 10) async -> BackfillResult {
+    func runBackfill(maxDays: Int = 21, maxPages: Int = 10,
+                     excludedSleepWindows: [(start: Int, end: Int)] = []) async -> BackfillResult {
         let tzOffset = TimeZone.current.secondsFromGMT()
         let now = Int(Date().timeIntervalSince1970)
         let nowLocalMidnight = Self.localMidnightUnix(
@@ -239,7 +248,8 @@ actor SkinTempBackfillWalker {
         var reachedEnd = false
         for page in 0..<maxPages {
             let r = await runPage(page: page, windowAnchorRaw: windowAnchorRaw,
-                                  tzOffsetSeconds: tzOffset)
+                                  tzOffsetSeconds: tzOffset,
+                                  excludedSleepWindows: excludedSleepWindows)
             filled.append(contentsOf: r.filled)
             declined.append(contentsOf: r.declined)
             noRawData.append(contentsOf: r.noRawData)

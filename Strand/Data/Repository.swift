@@ -124,6 +124,12 @@ struct SleepDeletionSnapshot: Equatable {
     var sleepState: [Int]?
 }
 
+struct SleepInclusionChange: Equatable, Sendable {
+    let startTs: Int
+    let endTs: Int
+    let isIncluded: Bool
+}
+
 /// Read model over the on-device WhoopStore. Opens its own handle (WAL + busy-timeout makes the
 /// two-handle BLEManager+Repository pattern safe) and publishes the dashboard caches the screens bind to.
 @MainActor
@@ -958,8 +964,22 @@ final class Repository: ObservableObject {
         let computed = await unionComputedDailyMetrics(store: store, from: fromDay, to: toDay)
         let apple = (try? await store.dailyMetrics(deviceId: Self.appleHealthSource, from: fromDay, to: toDay)) ?? []
         let activityFile = (try? await store.dailyMetrics(deviceId: Self.activityFileSource, from: fromDay, to: toDay)) ?? []
-        let impSleep = await unionSleepSessions(store: store, from: lo, to: hi)
-        let compSleep = await unionComputedSleepSessions(store: store, from: lo, to: hi)
+        let sleepExclusionWindows = excludedSleepWindows()
+        let excludedSleepDays = Set(sleepExclusionWindows.map { window in
+            let date = Date(timeIntervalSince1970: TimeInterval(window.end))
+            return AnalyticsEngine.dayString(
+                window.end,
+                offsetSec: TimeZone.current.secondsFromGMT(for: date)
+            )
+        })
+        let impSleep = Self.includedSleepSessions(
+            await unionSleepSessions(store: store, from: lo, to: hi),
+            excludedWindows: sleepExclusionWindows
+        )
+        let compSleep = Self.includedSleepSessions(
+            await unionComputedSleepSessions(store: store, from: lo, to: hi),
+            excludedWindows: sleepExclusionWindows
+        )
 
         // #2525: the Charge baselines' inputs, read on the main actor before detaching: today's local day
         // (the same local-calendar key the engine anchors its fold on) and the two recalibration epochs the
@@ -980,19 +1000,32 @@ final class Repository: ObservableObject {
         // a detached task and the main actor stays free for SwiftUI during a deep-history refresh.
         let merged: MergedCaches = await Task.detached(priority: .utility) {
             var fig: [String: ImportedSleepFigures] = [:]
-            for p in perf { fig[p.day, default: ImportedSleepFigures()].performancePct = p.value }
-            for p in cons { fig[p.day, default: ImportedSleepFigures()].consistencyPct = p.value }
-            for p in need { fig[p.day, default: ImportedSleepFigures()].needMin = p.value }
-            for p in debt { fig[p.day, default: ImportedSleepFigures()].debtMin = p.value }
+            for p in perf where !excludedSleepDays.contains(p.day) {
+                fig[p.day, default: ImportedSleepFigures()].performancePct = p.value
+            }
+            for p in cons where !excludedSleepDays.contains(p.day) {
+                fig[p.day, default: ImportedSleepFigures()].consistencyPct = p.value
+            }
+            for p in need where !excludedSleepDays.contains(p.day) {
+                fig[p.day, default: ImportedSleepFigures()].needMin = p.value
+            }
+            for p in debt where !excludedSleepDays.contains(p.day) {
+                fig[p.day, default: ImportedSleepFigures()].debtMin = p.value
+            }
             // H5 (#509): a night the user hand-edited (userEdited) must keep its corrected sleep figures even
             // when a WHOOP/Apple import also covers that day. The computed ("-noop") session carries the edit,
             // and IntelligenceEngine re-keys the computed DAILY row from it; collect those edited days so the
             // merge lets the computed row's SLEEP fields win there (imports still win on every un-edited day).
-            let editedDays = Self.userEditedDays(compSleep)
+            let editedDays = Self.userEditedDays(compSleep).union(excludedSleepDays)
             return MergedCaches(
                 importedSleep: fig,
                 days: Self.mergeActivityFileSteps(
-                    into: Self.mergeDaily(imported: imported, computed: computed, userEditedDays: editedDays),
+                    into: Self.mergeDaily(
+                        imported: imported,
+                        computed: computed,
+                        userEditedDays: editedDays,
+                        excludedSleepDays: excludedSleepDays
+                    ),
                     activityFile
                 ),
                 // From the two buckets BEFORE `mergeDaily` blends them: the rule needs to know which nights
@@ -1073,17 +1106,19 @@ final class Repository: ObservableObject {
     /// the user's correction. Non-sleep fields (recovery/strain/HRV/RHR/activity…) still follow the
     /// normal imports-win merge, and every NON-edited day is unchanged.
     nonisolated static func mergeDaily(imported: [DailyMetric], computed: [DailyMetric],
-                                       userEditedDays: Set<String> = []) -> [DailyMetric] {
+                                       userEditedDays: Set<String> = [],
+                                       excludedSleepDays: Set<String> = []) -> [DailyMetric] {
         var byDay: [String: DailyMetric] = [:]
         for d in computed { byDay[d.day] = d }
         for d in imported {
-            if let existing = byDay[d.day] {
-                let merged = d.fillingNilFields(from: existing)
-                byDay[d.day] = userEditedDays.contains(d.day)
+            let importedRow = excludedSleepDays.contains(d.day) ? d.withoutSleepFields() : d
+            if let existing = byDay[importedRow.day] {
+                let merged = importedRow.fillingNilFields(from: existing)
+                byDay[importedRow.day] = userEditedDays.contains(importedRow.day)
                     ? merged.takingSleepFields(from: existing)   // edited night: computed sleep wins
                     : merged
             } else {
-                byDay[d.day] = d
+                byDay[importedRow.day] = importedRow
             }
         }
         return byDay.values.sorted { $0.day < $1.day }
@@ -1359,7 +1394,8 @@ final class Repository: ObservableObject {
 
     func sleepSessions(from: Int, to: Int, limit: Int = 100) async -> [CachedSleepSession] {
         guard let store = await ensureStore() else { return [] }
-        return await unionSleepSessions(store: store, from: from, to: to, limit: limit)
+        let sessions = await unionSleepSessions(store: store, from: from, to: to, limit: limit)
+        return Self.includedSleepSessions(sessions, excludedWindows: excludedSleepWindows())
     }
 
     /// Computed ("-noop") sleep sessions for a ts range, oldest→newest by onset — the funnel/diagnostic
@@ -1371,7 +1407,8 @@ final class Repository: ObservableObject {
     /// Mirrors Android `WhoopRepository.computedSleepSessionsUnion`.
     func computedSleepSessions(from: Int, to: Int, limit: Int = 100) async -> [CachedSleepSession] {
         guard let store = await ensureStore() else { return [] }
-        return (await unionComputedSleepSessions(store: store, from: from, to: to, limit: limit))
+        let sessions = await unionComputedSleepSessions(store: store, from: from, to: to, limit: limit)
+        return Self.includedSleepSessions(sessions, excludedWindows: excludedSleepWindows())
             .sorted { $0.startTs < $1.startTs }
     }
 
@@ -1386,7 +1423,7 @@ final class Repository: ObservableObject {
     /// hiding the day's extra blocks. Imported blocks still win on any day they cover (matching
     /// the dashboard's imported-wins merge); computed blocks fill days with no import.
     /// Oldest→newest by onset.
-    func allSleepSessions(days: Int = 4000) async -> [CachedSleepSession] {
+    func allSleepSessions(days: Int = 4000, includeExcluded: Bool = false) async -> [CachedSleepSession] {
         guard let store = await ensureStore() else { return [] }
         let now = Int(Date().timeIntervalSince1970)
         let lo = now - days * 86_400, hi = now + 86_400
@@ -1404,7 +1441,10 @@ final class Repository: ObservableObject {
         var importedDays = Set<Date>()
         for s in imported { importedDays.insert(endDay(s)) }
         let computedKept = computed.filter { !importedDays.contains(endDay($0)) }
-        return (imported + computedKept).sorted { $0.effectiveStartTs < $1.effectiveStartTs }
+        let sessions = (imported + computedKept).sorted { $0.effectiveStartTs < $1.effectiveStartTs }
+        return includeExcluded
+            ? sessions
+            : Self.includedSleepSessions(sessions, excludedWindows: excludedSleepWindows())
     }
 
     /// The persisted per-epoch MOTION series for each of `starts` (detected session start keys), keyed by
@@ -1695,6 +1735,50 @@ final class Repository: ObservableObject {
 
     /// UserDefaults key holding the dismissed-sleep spans (see `dismissedSleepSpans`).
     static let dismissedSleepDefaultsKey = "sleep.dismissedSessions"
+
+    /// User-selected exclusions are separate from deletions: the stored rows remain available so the
+    /// Sleep correction sheet can show and re-include them. The mirrored WhoopStore schema stays intact.
+    private var excludedSleepSpans: [String] {
+        get { UserDefaults.standard.stringArray(forKey: Repository.excludedSleepDefaultsKey) ?? [] }
+        set { UserDefaults.standard.set(newValue, forKey: Repository.excludedSleepDefaultsKey) }
+    }
+
+    static let excludedSleepDefaultsKey = "sleep.excludedSessions"
+
+    func excludedSleepWindows() -> [(start: Int, end: Int)] {
+        SleepInclusionSpans.windows(from: excludedSleepSpans)
+    }
+
+    func excludedSleepStarts() -> Set<Int> {
+        Set(excludedSleepWindows().map(\.start))
+    }
+
+    /// Persist a batch of include/exclude choices and refresh the visible read model. The entries stay in
+    /// the sleepSession table; analytics consumers filter the chosen spans from their inputs.
+    func applySleepInclusionChanges(_ changes: [SleepInclusionChange]) async -> Bool {
+        guard !changes.isEmpty, await ensureStore() != nil else { return false }
+        var tokens = excludedSleepSpans
+        for change in changes {
+            tokens = SleepInclusionSpans.settingIncluded(
+                change.isIncluded,
+                startTs: change.startTs,
+                endTs: change.endTs,
+                in: tokens
+            )
+        }
+        excludedSleepSpans = tokens
+        await refresh()
+        return true
+    }
+
+    nonisolated private static func includedSleepSessions(
+        _ sessions: [CachedSleepSession],
+        excludedWindows: [(start: Int, end: Int)]
+    ) -> [CachedSleepSession] {
+        sessions.filter {
+            !SleepInclusionSpans.isExcluded(startTs: $0.startTs, windows: excludedWindows)
+        }
+    }
 
     /// Parsed dismissed-sleep windows for the engine's re-detection guard. Malformed / non-positive-width
     /// entries are dropped so a corrupt value can never hide everything (mirrors `WorkoutSource`'s parser).
@@ -3481,6 +3565,35 @@ final class Repository: ObservableObject {
 // that call them have never compiled (StrandTests runs only in the on-demand app-build), so nothing
 // ever demanded the wider access. Still confined to this module.
 extension DailyMetric {
+    /// Remove imported sleep values when a user excludes the only stored interval for a day. The
+    /// computed row, when available, can still provide fresh values through the normal merge.
+    func withoutSleepFields() -> DailyMetric {
+        DailyMetric(
+            day: day,
+            totalSleepMin: nil,
+            efficiency: nil,
+            deepMin: nil,
+            remMin: nil,
+            lightMin: nil,
+            disturbances: nil,
+            restingHr: restingHr,
+            avgHrv: avgHrv,
+            recovery: recovery,
+            strain: strain,
+            exerciseCount: exerciseCount,
+            spo2Pct: spo2Pct,
+            skinTempDevC: skinTempDevC,
+            respRateBpm: respRateBpm,
+            steps: steps,
+            activeKcalEst: activeKcalEst,
+            spo2Red: spo2Red,
+            spo2Ir: spo2Ir,
+            avgSdnn: avgSdnn,
+            skinTempC: skinTempC,
+            sleepHrOnly: nil
+        )
+    }
+
     /// A copy of self where every nil field is backfilled from `fallback`. Used by the field-by-field
     /// daily merge so an imported export keeps its own values while a computed row fills the gaps it
     /// doesn't carry (e.g. on-device Charge / skin-temp deviation / activity totals).

@@ -185,8 +185,9 @@ struct EditorialSleepNight: Identifiable, Equatable, Sendable {
     var mainCorrections: [EditorialSleepCorrection] = []
 
     var napMin: Double? {
-        guard !naps.isEmpty, naps.allSatisfy({ $0.asleepMin != nil }) else { return nil }
-        return naps.compactMap(\.asleepMin).reduce(0, +)
+        let includedNaps = naps.filter(\.isIncluded)
+        guard includedNaps.allSatisfy({ $0.asleepMin != nil }) else { return nil }
+        return includedNaps.compactMap(\.asleepMin).reduce(0, +)
     }
 }
 
@@ -196,6 +197,7 @@ struct EditorialSleepNap: Identifiable, Equatable, Sendable {
     let windowLabel: String
     let asleepMin: Double?
     var correction: EditorialSleepCorrection? = nil
+    var isIncluded: Bool = true
 }
 
 struct EditorialSleepCorrection: Identifiable, Equatable, Sendable {
@@ -204,6 +206,8 @@ struct EditorialSleepCorrection: Identifiable, Equatable, Sendable {
     let startTs: Int
     let endTs: Int
     let label: String
+    let asleepMin: Double?
+    let isIncluded: Bool
 }
 
 // MARK: - Formatting helpers
@@ -403,15 +407,31 @@ enum EditorialSleepVitals {
 
 enum EditorialSleepBuilder {
     /// Build all browsable nights (newest first) from the same repository snapshot `SleepView` uses.
-    static func build(inputs: SleepModelInputs) -> [EditorialSleepNight] {
-        let model = SleepModel.build(inputs)
+    static func build(inputs: SleepModelInputs, excludedSleepStarts: Set<Int> = []) -> [EditorialSleepNight] {
         let navSessions = inputs.allSessions.isEmpty ? inputs.sleeps : inputs.allSessions
         let navDays = SleepModel.navDays(navSessions: navSessions)
         guard !navDays.isEmpty else { return [] }
 
         let chronologicalGroups = Array(navDays.reversed())
-        let napByDay = SleepModel.napSleepMinutesByDay(navDays: navDays,
-                                                       habitualMidsleepSec: inputs.habitualMidsleepSec)
+        var napByDay: [String: Double] = [:]
+        for group in navDays {
+            let mainStarts = Set(SleepView.mainNightGroup(
+                group,
+                habitualMidsleepSec: inputs.habitualMidsleepSec
+            ).map(\.startTs))
+            let includedNapMin = group
+                .filter { !mainStarts.contains($0.startTs) && !excludedSleepStarts.contains($0.startTs) }
+                .reduce(0) { total, block in
+                    total + SleepView.decodedAsleepMinutes(
+                        block.stagesJSON,
+                        effectiveStartTs: block.effectiveStartTs
+                    )
+                }
+            if let last = group.last {
+                let dayKey = Repository.localDayKey(Date(timeIntervalSince1970: TimeInterval(last.endTs)))
+                napByDay[dayKey] = includedNapMin
+            }
+        }
         let sortedDays = inputs.days.sorted { $0.day < $1.day }
         let sortedSleeps = inputs.sleeps.sorted { $0.endTs < $1.endTs }
 
@@ -420,10 +440,15 @@ enum EditorialSleepBuilder {
         var recentAwake: [Double] = []
         var builtChronological: [EditorialSleepNight] = []
 
-        for (idx, group) in chronologicalGroups.enumerated() {
+        for group in chronologicalGroups {
             guard let last = group.last else { continue }
             let dayKey = Repository.localDayKey(Date(timeIntervalSince1970: TimeInterval(last.endTs)))
-            let isLatest = idx == chronologicalGroups.count - 1
+            let visibleMainGroup = SleepView.mainNightGroup(
+                group,
+                habitualMidsleepSec: inputs.habitualMidsleepSec
+            )
+            let visibleMainGroupStarts = Set(visibleMainGroup.map(\.startTs))
+            let includedMainGroup = visibleMainGroup.filter { !excludedSleepStarts.contains($0.startTs) }
 
             while dayCursor < sortedDays.count && sortedDays[dayCursor].day <= dayKey {
                 dayCursor += 1
@@ -440,18 +465,16 @@ enum EditorialSleepBuilder {
 
             let night: Night
             var hasTimeline = false
-            if isLatest, let model {
-                night = model.night
-                hasTimeline = model.isPersistedHypnogram
-            } else if let merged = SleepModel.mergeDay(group,
+            if let merged = SleepModel.mergeDay(includedMainGroup,
                                                        habitualMidsleepSec: inputs.habitualMidsleepSec,
                                                        motionByStart: inputs.motionByStart) {
                 night = merged
                 hasTimeline = (merged.realSegments?.count ?? 0) >= 2
-            } else if let stub = SleepView.stubDaySession(group, habitualMidsleepSec: inputs.habitualMidsleepSec) {
+            } else if let stub = SleepView.stubDaySession(visibleMainGroup,
+                                                           habitualMidsleepSec: inputs.habitualMidsleepSec) {
                 night = Night(session: stub,
                               stages: Stages(awake: 0, light: 0, deep: 0, rem: 0),
-                              sourceBlocks: group,
+                              sourceBlocks: visibleMainGroup,
                               habitualMidsleepSec: inputs.habitualMidsleepSec)
             } else {
                 continue
@@ -460,12 +483,7 @@ enum EditorialSleepBuilder {
             let hasStages = night.stages.asleep > 0
             if !hasStages { hasTimeline = false }
 
-            let ledger: SleepDebtLedger
-            if isLatest, let model {
-                ledger = model.sleepDebtLedger
-            } else {
-                ledger = SleepModel.debtLedger(days: prefixDays, napSleepMinByDay: napByDay)
-            }
+            let ledger = SleepModel.debtLedger(days: prefixDays, napSleepMinByDay: napByDay)
             let needMin = ledger.needMin
 
             let segments: [EditorialSleepSegment]
@@ -575,9 +593,6 @@ enum EditorialSleepBuilder {
             )
 
             let trendValues: [Double] = {
-                if isLatest, let model {
-                    return model.trendPoints.map(\.value)
-                }
                 return SleepModel.durationTrendPoints(days: prefixDays).map(\.value)
             }()
             let trendAvgLabel: String? = EditorialMath.mean(trendValues).map {
@@ -608,9 +623,8 @@ enum EditorialSleepBuilder {
             let onsetTs = night.session.effectiveStartTs
             let wakeTs = night.session.endTs
             let upper = EditorialSleepFormat.upperDateLabel(for: dayKey)
-            let mainGroupStarts = night.mainGroupStarts
-            let naps = night.sourceBlocks
-                .filter { !mainGroupStarts.contains($0.startTs) }
+            let naps = group
+                .filter { !visibleMainGroupStarts.contains($0.startTs) }
                 .sorted { $0.effectiveStartTs < $1.effectiveStartTs }
                 .map { block in
                     let asleep = SleepView.decodedAsleepMinutes(
@@ -622,7 +636,9 @@ enum EditorialSleepBuilder {
                             detectedStartTs: block.startTs,
                             startTs: block.effectiveStartTs,
                             endTs: block.endTs,
-                            label: String(localized: "Nap · \(EditorialSleepFormat.clockRange(from: block.effectiveStartTs, to: block.endTs))")
+                            label: String(localized: "Nap · \(EditorialSleepFormat.clockRange(from: block.effectiveStartTs, to: block.endTs))"),
+                            asleepMin: asleep > 0 ? asleep : nil,
+                            isIncluded: !excludedSleepStarts.contains(block.startTs)
                         )
                         : nil
                     return EditorialSleepNap(
@@ -633,7 +649,8 @@ enum EditorialSleepBuilder {
                             to: block.endTs
                         ),
                         asleepMin: asleep > 0 ? asleep : nil,
-                        correction: correction
+                        correction: correction,
+                        isIncluded: !excludedSleepStarts.contains(block.startTs)
                     )
                 }
 
@@ -661,16 +678,22 @@ enum EditorialSleepBuilder {
                 debt: debt,
                 trend: trend
             )
-            built.mainCorrections = night.sourceBlocks
-                .filter { mainGroupStarts.contains($0.startTs) }
+            built.mainCorrections = group
+                .filter { visibleMainGroupStarts.contains($0.startTs) }
                 .filter { $0.deviceId?.hasSuffix("-noop") == true && !$0.userEdited }
                 .sorted { $0.effectiveStartTs < $1.effectiveStartTs }
                 .map { block in
-                    EditorialSleepCorrection(
+                    let asleep = SleepView.decodedAsleepMinutes(
+                        block.stagesJSON,
+                        effectiveStartTs: block.effectiveStartTs
+                    )
+                    return EditorialSleepCorrection(
                         detectedStartTs: block.startTs,
                         startTs: block.effectiveStartTs,
                         endTs: block.endTs,
-                        label: String(localized: "Main sleep · \(EditorialSleepFormat.clockRange(from: block.effectiveStartTs, to: block.endTs))")
+                        label: String(localized: "Main sleep · \(EditorialSleepFormat.clockRange(from: block.effectiveStartTs, to: block.endTs))"),
+                        asleepMin: asleep > 0 ? asleep : nil,
+                        isIncluded: !excludedSleepStarts.contains(block.startTs)
                     )
                 }
             builtChronological.append(built)

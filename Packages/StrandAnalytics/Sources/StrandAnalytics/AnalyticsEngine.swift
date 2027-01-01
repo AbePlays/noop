@@ -505,6 +505,9 @@ public enum AnalyticsEngine {
                                   // RHR/HRV light up. Default `[]` (every WHOOP / pure-function caller) keeps
                                   // the byte-identical motion-only path.
                                   providedSleep: [SleepSession] = [],
+                                  // User-excluded detected intervals stay stored for re-inclusion, but do
+                                  // not participate in this day's sleep, stage, or recovery calculations.
+                                  excludedSleepWindows: [(start: Int, end: Int)] = [],
                                   // Sleep PROVENANCE for the per-day sleep trace (CAPTURE-C / #799). The
                                   // measured BLE path is `.measured` (the default); the caller passes
                                   // `.imported(...)` when a previously-imported sleep row WON the daily merge,
@@ -556,25 +559,33 @@ public enum AnalyticsEngine {
                                                   useSleepStagerV2: useSleepStagerV2,
                                                   trimAwakeOnset: trimAwakeOnset,
                                                   traceSink: traceSink)
+        let includedDetectedSessions = detectedSessions.filter {
+            !SleepInclusionSpans.overlapsExcluded(startTs: $0.start, endTs: $0.end,
+                                                  windows: excludedSleepWindows)
+        }
         // Motion-aware wake refinement (#364 follow-up) runs AFTER V1/V2 staging, over every detected
         // session (naps included — the same eligibility gates apply). `steps` is the SAME calendar-day/
         // night-window stream the caller passed for the rest of this analysis; the pass self-gates on its
         // observed density, so an empty/sparse `steps` (e.g. a WHOOP 4.0, which never emits StepSample at
         // all) is a no-op regardless of `useMotionAwareWake`.
         let refinedSessions = useMotionAwareWake
-            ? detectedSessions.map { WakeMotionRefinement.refine($0, grav: gravity, steps: steps) }
-            : detectedSessions
+            ? includedDetectedSessions.map { WakeMotionRefinement.refine($0, grav: gravity, steps: steps) }
+            : includedDetectedSessions
+        let includedProvidedSleep = providedSleep.filter {
+            !SleepInclusionSpans.overlapsExcluded(startTs: $0.start, endTs: $0.end,
+                                                  windows: excludedSleepWindows)
+        }
         // #804 Fix A: fold in the caller's device-provided hypnogram (see `providedSleep`). Empty = the
         // byte-identical motion-only path. Otherwise enrich each provided session's nightly restingHR/avgHRV
         // from THIS day's hr/rr over its window (the stored ring row carries neither), using the SAME helpers
         // detectSleep populates a session with, then keep only the detected sessions that DON'T overlap a
         // provided one (provided is authoritative where they collide; a separate nap survives).
         let allSessions: [SleepSession]
-        if providedSleep.isEmpty {
+        if includedProvidedSleep.isEmpty {
             allSessions = refinedSessions
         } else {
             let rrSorted = rr.sortedByTsStable()
-            let enrichedProvided: [SleepSession] = providedSleep.map { s in
+            let enrichedProvided: [SleepSession] = includedProvidedSleep.map { s in
                 // #1884: no HR-only special case any more. This used to short-circuit on `s.hrOnly` to
                 // preserve #1801's display-only guarantee, which withheld both values. Now that an HR-only
                 // session reports what it measured, that clause is not merely redundant — an HR-only night

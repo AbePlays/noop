@@ -22,7 +22,6 @@ struct EditorialRootView: View {
     @State private var archiveWindow: EditorialWindow = .d14
     @State private var activeSheet: UtilitySheet?
     @State private var activeCheckIn: EditorialCheckInRequest?
-    @State private var sleepDeletionUndo: SleepDeletionSnapshot?
 
     let onSwitchToClassic: () -> Void
 
@@ -132,8 +131,7 @@ struct EditorialRootView: View {
                     canStepOlder: store.canStepSleepOlder,
                     onStep: { store.stepSelectedSleepNight(by: $0) },
                     onRefresh: refreshAll,
-                    onMarkAwake: markSleepAwake,
-                    onUndoMarkAwake: undoSleepCorrection
+                    onApplyInclusions: applySleepInclusions
                 )
                 .tabItem { Label("Sleep", systemImage: "moon") }
                 .tag(EditorialTab.sleep)
@@ -226,24 +224,11 @@ struct EditorialRootView: View {
         await store.reload(from: repo, demoMode: demoDataEnabled)
     }
 
-    private func markSleepAwake(_ correction: EditorialSleepCorrection) async -> Bool {
+    private func applySleepInclusions(_ changes: [SleepInclusionChange]) async -> Bool {
         guard !demoDataEnabled,
-              let snapshot = await repo.deleteSleepSession(
-                detectedStartTs: correction.detectedStartTs,
-                endTs: correction.endTs
-              ) else {
+              await repo.applySleepInclusionChanges(changes) else {
             return false
         }
-        sleepDeletionUndo = snapshot
-        await model.intelligence.analyzeRecent()
-        await refreshAll()
-        return true
-    }
-
-    private func undoSleepCorrection() async -> Bool {
-        guard let snapshot = sleepDeletionUndo else { return false }
-        guard await repo.undoDeleteSleepSession(snapshot) else { return false }
-        sleepDeletionUndo = nil
         await model.intelligence.analyzeRecent()
         await refreshAll()
         return true

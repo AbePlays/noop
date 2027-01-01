@@ -109103,6 +109103,110 @@
         "pl": { "stringUnit": { "state": "translated", "value": "Drzemka · %@" } }
       }
     },
+    "Choose which recorded intervals count as sleep.": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "Wähle aus, welche erfassten Zeiträume als Schlaf zählen." } },
+        "es": { "stringUnit": { "state": "translated", "value": "Elige qué intervalos registrados cuentan como sueño." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Choisissez quels intervalles enregistrés comptent comme sommeil." } },
+        "it": { "stringUnit": { "state": "translated", "value": "Scegli quali intervalli registrati contano come sonno." } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Wybierz, które zarejestrowane przedziały są liczone jako sen." } },
+        "pt-PT": { "stringUnit": { "state": "translated", "value": "Escolha quais os intervalos registados que contam como sono." } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Выберите, какие записанные интервалы учитывать как сон." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "选择要计入睡眠的已记录时段。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "選擇要計入睡眠的已記錄時段。" } }
+      }
+    },
+    "%lld included · %lld not included": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "%1$lld enthalten · %2$lld nicht enthalten" } },
+        "es": { "stringUnit": { "state": "translated", "value": "%1$lld incluidos · %2$lld no incluidos" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "%1$lld inclus · %2$lld non inclus" } },
+        "it": { "stringUnit": { "state": "translated", "value": "%1$lld inclusi · %2$lld non inclusi" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "%1$lld uwzględnione · %2$lld nieuwzględnione" } },
+        "pt-PT": { "stringUnit": { "state": "translated", "value": "%1$lld incluídos · %2$lld não incluídos" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "%1$lld включено · %2$lld не включено" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "%1$lld 个已包含 · %2$lld 个未包含" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "%1$lld 個已包含 · %2$lld 個未包含" } }
+      }
+    },
+    "Excluded intervals stay in your records and can be included again at any time.": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "Ausgeschlossene Zeiträume bleiben gespeichert und können jederzeit wieder einbezogen werden." } },
+        "es": { "stringUnit": { "state": "translated", "value": "Los intervalos excluidos se conservan y puedes volver a incluirlos cuando quieras." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Les intervalles exclus restent dans vos données et peuvent être réintégrés à tout moment." } },
+        "it": { "stringUnit": { "state": "translated", "value": "Gli intervalli esclusi restano nei tuoi dati e puoi includerli di nuovo in qualsiasi momento." } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Wykluczone przedziały pozostają w danych i możesz je ponownie uwzględnić w dowolnym momencie." } },
+        "pt-PT": { "stringUnit": { "state": "translated", "value": "Os intervalos excluídos permanecem nos seus registos e podem ser incluídos novamente a qualquer momento." } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Исключённые интервалы остаются в ваших данных — их можно снова включить в любой момент." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "排除的时段仍保留在记录中，随时可以重新计入。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "排除的時段仍保留在記錄中，隨時可以重新計入。" } }
+      }
+    },
+    "Not included": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "Nicht enthalten" } },
+        "es": { "stringUnit": { "state": "translated", "value": "No incluido" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Non inclus" } },
+        "it": { "stringUnit": { "state": "translated", "value": "Non incluso" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Nieuwzględniony" } },
+        "pt-PT": { "stringUnit": { "state": "translated", "value": "Não incluído" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Не включено" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "未计入" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "未計入" } }
+      }
+    },
+    "Include in sleep": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "Als Schlaf einbeziehen" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Incluir en el sueño" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Inclure dans le sommeil" } },
+        "it": { "stringUnit": { "state": "translated", "value": "Includi nel sonno" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Uwzględnij jako sen" } },
+        "pt-PT": { "stringUnit": { "state": "translated", "value": "Incluir no sono" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Учитывать как сон" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "计入睡眠" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "計入睡眠" } }
+      }
+    },
+    "Included": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "Enthalten" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Incluido" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Inclus" } },
+        "it": { "stringUnit": { "state": "translated", "value": "Incluso" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Uwzględniony" } },
+        "pt-PT": { "stringUnit": { "state": "translated", "value": "Incluído" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Включено" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "已计入" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "已計入" } }
+      }
+    },
+    "Apply changes": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "Änderungen übernehmen" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Aplicar cambios" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Appliquer les modifications" } },
+        "it": { "stringUnit": { "state": "translated", "value": "Applica modifiche" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Zastosuj zmiany" } },
+        "pt-PT": { "stringUnit": { "state": "translated", "value": "Aplicar alterações" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Применить изменения" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "应用更改" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "套用變更" } }
+      }
+    },
+    "Couldn’t apply sleep changes": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "Schlafänderungen konnten nicht übernommen werden" } },
+        "es": { "stringUnit": { "state": "translated", "value": "No se pudieron aplicar los cambios del sueño" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Impossible d’appliquer les modifications du sommeil" } },
+        "it": { "stringUnit": { "state": "translated", "value": "Impossibile applicare le modifiche al sonno" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Nie udało się zastosować zmian dotyczących snu" } },
+        "pt-PT": { "stringUnit": { "state": "translated", "value": "Não foi possível aplicar as alterações do sono" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Не удалось применить изменения сна" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "无法应用睡眠更改" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "無法套用睡眠變更" } }
+      }
+    },
     "Couldn’t remove sleep entry": {
       "localizations": {
         "de": { "stringUnit": { "state": "translated", "value": "Schlafeintrag konnte nicht entfernt werden" } },

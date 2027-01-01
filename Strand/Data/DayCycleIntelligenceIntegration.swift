@@ -48,7 +48,9 @@ import WhoopStore
 
     static func recover(candidates: [(owner: String, priority: Int)], reader: BoundaryRecoveryReader,
                                 claimedDays: Set<String>, windowStart: Int, now: Int,
-                                offsetSec: Int, habitualMidsleepSec: Int?) async throws -> [PersistedBoundary] {
+                                offsetSec: Int, habitualMidsleepSec: Int?,
+                                excludedSleepWindows: [(start: Int, end: Int)] = [])
+        async throws -> [PersistedBoundary] {
         var claimed = claimedDays, output: [PersistedBoundary] = []
         let fromDay = AnalyticsEngine.dayString(windowStart, offsetSec: offsetSec)
         let toDay = AnalyticsEngine.dayString(now, offsetSec: offsetSec)
@@ -56,7 +58,9 @@ import WhoopStore
             $0.priority == $1.priority ? $0.owner < $1.owner : $0.priority < $1.priority
         }) {
             let source = computedId(candidate.owner)
-            let sessions = try await reader.sleepSessions(source, windowStart, now)
+            let sessions = try await reader.sleepSessions(source, windowStart, now).filter {
+                !SleepInclusionSpans.isExcluded(startTs: $0.startTs, windows: excludedSleepWindows)
+            }
             let points = try await reader.markers(source, fromDay, toDay)
             let markers = Dictionary(points.compactMap { point -> (String, Int)? in
                 let value = Int(point.value)
@@ -95,6 +99,7 @@ import WhoopStore
                         now: Int, offsetSec: Int, habitualMidsleepSec: Int?, ticksPerStep: Double,
                         mode: DayCycleMode, cache: Cache,
                         profile: UserProfile, maxHROverride: Double?, effortMethod: StrainScorer.Method,
+                        excludedSleepWindows: [(start: Int, end: Int)] = [],
                         recoveryReader: BoundaryRecoveryReader? = nil,
                         trace: ((String) -> Void)? = nil) async -> Result {
         guard mode == .sleepOnset else {
@@ -150,7 +155,8 @@ import WhoopStore
             recovered = try await recover(candidates: candidates,
                 reader: recoveryReader ?? productionReader,
                 claimedDays: Set(wakeDayById.values), windowStart: windowStart, now: now,
-                offsetSec: offsetSec, habitualMidsleepSec: habitualMidsleepSec)
+                offsetSec: offsetSec, habitualMidsleepSec: habitualMidsleepSec,
+                excludedSleepWindows: excludedSleepWindows)
         } catch {
             // Fail closed: an unread namespace is unknown, not empty. Returning no replacement source IDs
             // prevents the persistence transaction from deleting valid markers after a transient read error.

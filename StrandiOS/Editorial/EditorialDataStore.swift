@@ -108,7 +108,8 @@ final class EditorialDataStore: ObservableObject {
         let estimatedSteps = await estimatedStepsTask
         let days = repo.days.sorted { $0.day < $1.day }
         let sleeps = repo.sleeps
-        let allSessions = await repo.allSleepSessions()
+        let allSessions = await repo.allSleepSessions(includeExcluded: true)
+        let excludedSleepStarts = repo.excludedSleepStarts()
         let habitual = await repo.habitualMidsleepSec()
         let motions = await repo.sessionMotions(sessions: allSessions)
         let sleepInputs = SleepModelInputs(
@@ -119,7 +120,7 @@ final class EditorialDataStore: ObservableObject {
             habitualMidsleepSec: habitual,
             motionByStart: motions
         )
-        let nights = EditorialSleepBuilder.build(inputs: sleepInputs)
+        let nights = EditorialSleepBuilder.build(inputs: sleepInputs, excludedSleepStarts: excludedSleepStarts)
 
         self.rawDays = days
         self.appleStepsByDay = Dictionary(
