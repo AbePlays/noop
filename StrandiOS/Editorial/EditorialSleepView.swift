@@ -94,18 +94,26 @@ struct EditorialSleepView: View {
         }
         .sheet(isPresented: $isCorrectionSheetPresented) {
             if let night {
+                let intervals = corrections(for: night)
+                let compactSheetHeight = min(
+                    620,
+                    330 + CGFloat(intervals.count) * 90 + (undoCorrectionLabel == nil ? 0 : 48)
+                )
                 EditorialSleepCorrectionSheet(
                     nightLabel: night.upperDateLabel,
                     asleepLabel: night.hasStages
                         ? EditorialSleepFormat.hoursMinutes(night.asleepMin)
                         : "—",
-                    intervals: corrections(for: night),
+                    intervals: intervals,
                     undoCorrectionLabel: undoCorrectionLabel,
                     onMarkAwake: markCorrectionAwake,
                     onUndoMarkAwake: performSleepUndo
                 )
                 .environment(\.editorialPalette, palette)
-                .editorialSheet(palette: palette, detents: [.medium, .large])
+                .editorialSheet(
+                    palette: palette,
+                    detents: [.height(compactSheetHeight), .large]
+                )
             }
         }
     }
@@ -355,7 +363,6 @@ struct EditorialSleepView: View {
                         .foregroundStyle(palette.mutedInk)
                 }
                 Spacer(minLength: 6)
-                EditorialKicker(text: "Recorded intervals", color: palette.sage)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(palette.mutedInk)
@@ -1223,9 +1230,11 @@ private struct EditorialSleepCorrectionSheet: View {
                 }
                 .padding(.vertical, 11)
 
-                EditorialRule()
-
-                EditorialSectionHeading(title: "Recorded intervals", bottomInset: EditorialLayout.sectionHeadingGap)
+                EditorialSectionHeading(
+                    title: "Recorded intervals",
+                    bottomInset: EditorialLayout.sectionHeadingGap
+                )
+                .padding(.top, EditorialLayout.sectionVerticalInset)
                 if displayedIntervals.isEmpty {
                     Text("No correctable intervals remain for this night.")
                         .font(EditorialType.caption)
