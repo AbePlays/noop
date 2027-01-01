@@ -23,12 +23,12 @@ struct EditorialSleepView: View {
     let onMarkAwake: (EditorialSleepCorrection) async -> Bool
     let onUndoMarkAwake: () async -> Bool
 
-    @State private var pendingCorrection: EditorialSleepCorrection?
-    @State private var showingCorrectionConfirmation = false
+    @State private var isCorrecting = false
+    @State private var isCorrectionExpanded = false
+    @State private var undoCorrectionLabel: String?
     @State private var correctionAlert: CorrectionAlert?
 
     private enum CorrectionAlert: String, Identifiable {
-        case removed
         case deleteFailed
         case undoFailed
 
@@ -47,6 +47,10 @@ struct EditorialSleepView: View {
             VStack(alignment: .leading, spacing: 0) {
                 if let night {
                     masthead(night)
+                    if !corrections(for: night).isEmpty {
+                        EditorialRule()
+                        correctionsSection(night)
+                    }
                     if !night.naps.isEmpty {
                         EditorialRule()
                         sleepSplitSection(night)
@@ -69,40 +73,19 @@ struct EditorialSleepView: View {
             }
         }
         .background(palette.background)
+        .onChange(of: night?.dayKey) { _, _ in
+            isCorrectionExpanded = false
+        }
         .refreshable {
             await onRefresh()
         }
-        .confirmationDialog(
-            "Mark this interval as awake?",
-            isPresented: $showingCorrectionConfirmation,
-            titleVisibility: .visible
-        ) {
-            Button("Mark awake", role: .destructive) {
-                guard let pendingCorrection else { return }
-                Task {
-                    correctionAlert = await onMarkAwake(pendingCorrection) ? .removed : .deleteFailed
-                }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            if let pendingCorrection {
-                Text("Remove \(pendingCorrection.label) from the sleep record and recalculate sleep metrics?")
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let undoCorrectionLabel {
+                correctionUndoBanner(undoCorrectionLabel)
             }
         }
         .alert(item: $correctionAlert) { alert in
             switch alert {
-            case .removed:
-                Alert(
-                    title: Text("Sleep entry removed"),
-                    primaryButton: .default(Text("Undo")) {
-                        Task {
-                            if !(await onUndoMarkAwake()) {
-                                correctionAlert = .undoFailed
-                            }
-                        }
-                    },
-                    secondaryButton: .cancel(Text("Done"))
-                )
             case .deleteFailed:
                 Alert(
                     title: Text("Couldn’t remove sleep entry"),
@@ -129,18 +112,6 @@ struct EditorialSleepView: View {
                 EditorialKicker(text: "Sleep · Night of \(n.upperDateLabel)")
                 Spacer(minLength: 8)
                 nightStepper
-                if !n.mainCorrections.isEmpty {
-                    Menu {
-                        ForEach(n.mainCorrections) { correction in
-                            correctionMenuItem(correction)
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                            .font(EditorialType.sleepBody)
-                            .foregroundStyle(palette.mutedInk)
-                    }
-                    .accessibilityLabel("Correct main sleep")
-                }
             }
 
             HStack(alignment: .bottom, spacing: 12) {
@@ -357,51 +328,176 @@ struct EditorialSleepView: View {
         }
     }
 
+    private func correctionsSection(_ n: EditorialSleepNight) -> some View {
+        let intervals = corrections(for: n)
+        let expansionState = isCorrectionExpanded
+            ? String(localized: "Expanded")
+            : String(localized: "Collapsed")
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.18)) {
+                    isCorrectionExpanded.toggle()
+                }
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "pencil")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(palette.sage)
+                        .frame(width: 32, height: 32)
+                        .overlay(Circle().stroke(palette.rule, lineWidth: 1))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Correct this sleep")
+                            .font(EditorialType.sleepBody.weight(.medium))
+                            .foregroundStyle(palette.ink)
+                        Text("Review recorded intervals")
+                            .font(EditorialType.caption)
+                            .foregroundStyle(palette.mutedInk)
+                    }
+                    Spacer(minLength: 8)
+                    Image(systemName: isCorrectionExpanded ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(palette.mutedInk)
+                }
+                .padding(.vertical, 8)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Correct this sleep"))
+            .accessibilityHint(Text("Review recorded intervals"))
+            .accessibilityValue(expansionState)
+
+            if isCorrectionExpanded {
+                EditorialSectionHeading(
+                    title: "Recorded intervals",
+                    bottomInset: EditorialLayout.sectionHeadingGap
+                )
+                Text("If you were awake, mark that period. You can undo it.")
+                    .font(EditorialType.caption)
+                    .foregroundStyle(palette.mutedInk)
+                    .padding(.bottom, 6)
+                ForEach(intervals) { correction in
+                    HStack(spacing: 12) {
+                        Text(correction.label)
+                            .font(EditorialType.sleepBody)
+                            .foregroundStyle(palette.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 4)
+                        markAwakeButton(correction)
+                    }
+                    .padding(.vertical, 8)
+                    .overlay(alignment: .bottom) {
+                        EditorialRule()
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, EditorialLayout.horizontalInset)
+        .padding(.vertical, EditorialLayout.sectionVerticalInset)
+    }
+
+    private func corrections(for night: EditorialSleepNight) -> [EditorialSleepCorrection] {
+        (night.mainCorrections + night.naps.compactMap(\.correction))
+            .sorted { $0.startTs < $1.startTs }
+    }
+
     private func napRow(_ nap: EditorialSleepNap, index: Int) -> some View {
         let duration = nap.asleepMin.map(EditorialSleepFormat.hoursMinutes) ?? "—"
         let napLabel = "\(String(localized: "Nap")) \(index + 1)"
 
-        return HStack(alignment: .center, spacing: 8) {
-            VStack(alignment: .leading, spacing: 3) {
-                EditorialKicker(text: napLabel, color: palette.amber)
-                Text(nap.windowLabel)
-                    .font(EditorialType.sleepBody)
-                    .foregroundStyle(palette.mutedInk)
-            }
-            Spacer(minLength: 8)
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(duration)
-                    .font(EditorialType.sleepVitalValue)
-                    .monospacedDigit()
-                    .foregroundStyle(palette.ink)
-                Text(String(localized: "Asleep"))
-                    .font(EditorialType.sleepVitalUnit)
-                    .foregroundStyle(palette.mutedInk)
-            }
-            if let correction = nap.correction {
-                Menu {
-                    correctionMenuItem(correction)
-                } label: {
-                    Image(systemName: "ellipsis")
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
+                VStack(alignment: .leading, spacing: 3) {
+                    EditorialKicker(text: napLabel, color: palette.amber)
+                    Text(nap.windowLabel)
                         .font(EditorialType.sleepBody)
                         .foregroundStyle(palette.mutedInk)
-                        .padding(.leading, 4)
                 }
-                .accessibilityLabel("Correct nap")
+                Spacer(minLength: 8)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(duration)
+                        .font(EditorialType.sleepVitalValue)
+                        .monospacedDigit()
+                        .foregroundStyle(palette.ink)
+                    Text(String(localized: "Asleep"))
+                        .font(EditorialType.sleepVitalUnit)
+                        .foregroundStyle(palette.mutedInk)
+                }
             }
         }
         .padding(.vertical, 8)
-        .accessibilityElement(children: nap.correction == nil ? .combine : .contain)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel(napLabel)
         .accessibilityValue("\(duration) asleep, \(nap.windowLabel)")
     }
 
-    private func correctionMenuItem(_ correction: EditorialSleepCorrection) -> some View {
-        Button(role: .destructive) {
-            pendingCorrection = correction
-            showingCorrectionConfirmation = true
+    private func markAwakeButton(_ correction: EditorialSleepCorrection) -> some View {
+        Button {
+            guard !isCorrecting else { return }
+            isCorrecting = true
+            Task {
+                let removed = await onMarkAwake(correction)
+                isCorrecting = false
+                if removed {
+                    undoCorrectionLabel = correction.label
+                } else {
+                    correctionAlert = .deleteFailed
+                }
+            }
         } label: {
-            Label("Mark awake · \(correction.label)", systemImage: "moon.zzz")
+            Group {
+                if isCorrecting {
+                    ProgressView()
+                        .tint(palette.hot)
+                } else {
+                    Label("Mark awake", systemImage: "moon.zzz")
+                        .font(EditorialType.micro.weight(.medium))
+                        .foregroundStyle(palette.hot)
+                }
+            }
+            .padding(.horizontal, 9)
+            .frame(minHeight: EditorialLayout.controlHitTarget)
+            .overlay {
+                Rectangle().stroke(palette.rule, lineWidth: 1)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isCorrecting)
+        .accessibilityLabel(Text("Mark awake · \(correction.label)"))
+    }
+
+    private func correctionUndoBanner(_ label: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundStyle(palette.sage)
+            Text("Marked awake · \(label)")
+                .font(EditorialType.caption)
+                .foregroundStyle(palette.ink)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Spacer(minLength: 4)
+            Button("Undo") {
+                guard !isCorrecting else { return }
+                isCorrecting = true
+                Task {
+                    let restored = await onUndoMarkAwake()
+                    isCorrecting = false
+                    if restored {
+                        undoCorrectionLabel = nil
+                    } else {
+                        correctionAlert = .undoFailed
+                    }
+                }
+            }
+            .font(EditorialType.caption.weight(.medium))
+            .foregroundStyle(palette.sage)
+            .disabled(isCorrecting)
+        }
+        .padding(.horizontal, EditorialLayout.horizontalInset)
+        .padding(.vertical, 10)
+        .background(palette.paper)
+        .overlay(alignment: .top) {
+            EditorialRule()
         }
     }
 
