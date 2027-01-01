@@ -333,7 +333,7 @@ struct EditorialSleepView: View {
         let expansionState = isCorrectionExpanded
             ? String(localized: "Expanded")
             : String(localized: "Collapsed")
-        VStack(alignment: .leading, spacing: 0) {
+        return VStack(alignment: .leading, spacing: 0) {
             Button {
                 withAnimation(.easeInOut(duration: 0.18)) {
                     isCorrectionExpanded.toggle()
