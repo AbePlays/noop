@@ -1594,20 +1594,26 @@ final class Repository: ObservableObject {
         // Snapshot the owning row BEFORE deleting, resolving the owner exactly as the delete does below:
         // computed source first, imported deviceId as the fallback. A one-second-wide window around the
         // immutable detected key uniquely identifies the row (the key never moves).
-        let snapshot = await ownedSleepRowSnapshot(store: store, detectedStartTs: detectedStartTs)
-        // Record the durable tombstone ONLY for a DETECTED night. A `userEdited` row (a hand-corrected
-        // night or a manually-added nap) is never re-detected, so suppressing its window would needlessly
-        // block a real future night that happens to overlap it.
-        if DismissedSleepSpans.writesTombstoneOnDelete(userEdited: snapshot?.session.userEdited ?? false) {
-            dismissedSleepSpans = DismissedSleepSpans.adding(startTs: detectedStartTs, endTs: endTs,
-                                                             to: dismissedSleepSpans)
+        guard let snapshot = await ownedSleepRowSnapshot(store: store, detectedStartTs: detectedStartTs) else {
+            return nil
         }
         // Delete from the same union of possible owners the Sleep tab reads from, first match wins —
         // so a night under the canonical source (post strap re-add) is actually removed, not no-op'd.
+        var didDelete = false
         for ownerDeviceId in sleepOwnerIds {
             let deleted = (try? await store.deleteSleepSession(
                 deviceId: ownerDeviceId, startTs: detectedStartTs)) ?? 0
-            if deleted > 0 { break }
+            if deleted > 0 {
+                didDelete = true
+                break
+            }
+        }
+        guard didDelete else { return nil }
+        // Record the durable tombstone ONLY after deletion succeeds, and only for a DETECTED night.
+        // A `userEdited` row (a hand-corrected night or manually-added nap) is never re-detected.
+        if DismissedSleepSpans.writesTombstoneOnDelete(userEdited: snapshot.session.userEdited) {
+            dismissedSleepSpans = DismissedSleepSpans.adding(startTs: detectedStartTs, endTs: endTs,
+                                                             to: dismissedSleepSpans)
         }
         await refresh()
         return snapshot
@@ -1618,13 +1624,19 @@ final class Repository: ObservableObject {
     /// NOT treat a hand-corrected night as a fresh detected twin. Single-level and transient: the Sleep
     /// screen's undo banner calls this within a few seconds. Idempotent: a snapshot with no tombstone
     /// (a `userEdited` delete) still restores the row.
-    func undoDeleteSleepSession(_ snapshot: SleepDeletionSnapshot) async {
-        guard let store = await ensureStore() else { return }
-        // Lift the tombstone so the restored night is not immediately re-suppressed on the next pass.
+    @discardableResult
+    func undoDeleteSleepSession(_ snapshot: SleepDeletionSnapshot) async -> Bool {
+        guard let store = await ensureStore() else { return false }
+        // Restore into the SAME namespace that owned it. upsertSleepSessions preserves userEdited.
+        guard let restored = try? await store.upsertSleepSessions([snapshot.session],
+                                                                  deviceId: snapshot.ownerDeviceId),
+              restored > 0 else {
+            return false
+        }
+        // Lift the tombstone only after the row is safely restored, so a failed undo cannot let the
+        // next analysis silently regenerate a session the user deliberately removed.
         dismissedSleepSpans = DismissedSleepSpans.removing(startTs: snapshot.session.startTs,
                                                            endTs: snapshot.endTs, from: dismissedSleepSpans)
-        // Restore into the SAME namespace that owned it. upsertSleepSessions preserves userEdited.
-        _ = try? await store.upsertSleepSessions([snapshot.session], deviceId: snapshot.ownerDeviceId)
         // Re-persist the per-epoch motion + band-state series the delete dropped (they're not carried on
         // CachedSleepSession). Must run AFTER the upsert (both are UPDATEs keyed on (deviceId, startTs)),
         // so a userEdited night keeps its Deep Timeline motion + Band Sleep State tracks (Android parity).
@@ -1636,6 +1648,7 @@ final class Repository: ObservableObject {
                                                      sessionStart: snapshot.session.startTs,
                                                      states: snapshot.sleepState ?? [])
         await refresh()
+        return true
     }
 
     /// Read the single owned sleep row for `detectedStartTs`, resolving the namespace exactly as

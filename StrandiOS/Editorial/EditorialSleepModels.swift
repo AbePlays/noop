@@ -182,6 +182,7 @@ struct EditorialSleepNight: Identifiable, Equatable, Sendable {
     let vitals: [EditorialSleepVital]
     let debt: EditorialSleepDebtSummary
     let trend: EditorialSleepTrend
+    var mainCorrections: [EditorialSleepCorrection] = []
 
     var napMin: Double? {
         guard !naps.isEmpty, naps.allSatisfy({ $0.asleepMin != nil }) else { return nil }
@@ -194,6 +195,15 @@ struct EditorialSleepNap: Identifiable, Equatable, Sendable {
     let startTs: Int
     let windowLabel: String
     let asleepMin: Double?
+    var correction: EditorialSleepCorrection? = nil
+}
+
+struct EditorialSleepCorrection: Identifiable, Equatable, Sendable {
+    var id: Int { detectedStartTs }
+    let detectedStartTs: Int
+    let startTs: Int
+    let endTs: Int
+    let label: String
 }
 
 // MARK: - Formatting helpers
@@ -607,6 +617,14 @@ enum EditorialSleepBuilder {
                         block.stagesJSON,
                         effectiveStartTs: block.effectiveStartTs
                     )
+                    let correction = block.deviceId?.hasSuffix("-noop") == true && !block.userEdited
+                        ? EditorialSleepCorrection(
+                            detectedStartTs: block.startTs,
+                            startTs: block.effectiveStartTs,
+                            endTs: block.endTs,
+                            label: String(localized: "Nap · \(EditorialSleepFormat.clockRange(from: block.effectiveStartTs, to: block.endTs))")
+                        )
+                        : nil
                     return EditorialSleepNap(
                         id: String(block.startTs),
                         startTs: block.effectiveStartTs,
@@ -614,11 +632,12 @@ enum EditorialSleepBuilder {
                             from: block.effectiveStartTs,
                             to: block.endTs
                         ),
-                        asleepMin: asleep > 0 ? asleep : nil
+                        asleepMin: asleep > 0 ? asleep : nil,
+                        correction: correction
                     )
                 }
 
-            let built = EditorialSleepNight(
+            var built = EditorialSleepNight(
                 dayKey: dayKey,
                 upperDateLabel: upper,
                 onsetTs: onsetTs,
@@ -642,6 +661,18 @@ enum EditorialSleepBuilder {
                 debt: debt,
                 trend: trend
             )
+            built.mainCorrections = night.sourceBlocks
+                .filter { mainGroupStarts.contains($0.startTs) }
+                .filter { $0.deviceId?.hasSuffix("-noop") == true && !$0.userEdited }
+                .sorted { $0.effectiveStartTs < $1.effectiveStartTs }
+                .map { block in
+                    EditorialSleepCorrection(
+                        detectedStartTs: block.startTs,
+                        startTs: block.effectiveStartTs,
+                        endTs: block.endTs,
+                        label: String(localized: "Main sleep · \(EditorialSleepFormat.clockRange(from: block.effectiveStartTs, to: block.endTs))")
+                    )
+                }
             builtChronological.append(built)
             if hasStages {
                 recentAwake.append(night.stages.awake)

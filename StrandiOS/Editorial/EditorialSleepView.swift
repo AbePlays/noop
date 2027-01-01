@@ -20,6 +20,20 @@ struct EditorialSleepView: View {
     /// -1 steps to the newer night, +1 to the older night.
     let onStep: (Int) -> Void
     let onRefresh: () async -> Void
+    let onMarkAwake: (EditorialSleepCorrection) async -> Bool
+    let onUndoMarkAwake: () async -> Bool
+
+    @State private var pendingCorrection: EditorialSleepCorrection?
+    @State private var showingCorrectionConfirmation = false
+    @State private var correctionAlert: CorrectionAlert?
+
+    private enum CorrectionAlert: String, Identifiable {
+        case removed
+        case deleteFailed
+        case undoFailed
+
+        var id: String { rawValue }
+    }
 
     private static let stageRows: [(stage: SleepStage, label: String, carriesColor: Bool)] = [
         (.deep, "Deep", true),
@@ -58,6 +72,49 @@ struct EditorialSleepView: View {
         .refreshable {
             await onRefresh()
         }
+        .confirmationDialog(
+            "Mark this interval as awake?",
+            isPresented: $showingCorrectionConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Mark awake", role: .destructive) {
+                guard let pendingCorrection else { return }
+                Task {
+                    correctionAlert = await onMarkAwake(pendingCorrection) ? .removed : .deleteFailed
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            if let pendingCorrection {
+                Text("Remove \(pendingCorrection.label) from the sleep record and recalculate sleep metrics?")
+            }
+        }
+        .alert(item: $correctionAlert) { alert in
+            switch alert {
+            case .removed:
+                Alert(
+                    title: Text("Sleep entry removed"),
+                    primaryButton: .default(Text("Undo")) {
+                        Task {
+                            if !(await onUndoMarkAwake()) {
+                                correctionAlert = .undoFailed
+                            }
+                        }
+                    },
+                    secondaryButton: .cancel(Text("Done"))
+                )
+            case .deleteFailed:
+                Alert(
+                    title: Text("Couldn’t remove sleep entry"),
+                    dismissButton: .default(Text("OK"))
+                )
+            case .undoFailed:
+                Alert(
+                    title: Text("Couldn’t restore sleep entry"),
+                    dismissButton: .default(Text("OK"))
+                )
+            }
+        }
     }
 
     // MARK: - Masthead
@@ -72,6 +129,18 @@ struct EditorialSleepView: View {
                 EditorialKicker(text: "Sleep · Night of \(n.upperDateLabel)")
                 Spacer(minLength: 8)
                 nightStepper
+                if !n.mainCorrections.isEmpty {
+                    Menu {
+                        ForEach(n.mainCorrections) { correction in
+                            correctionMenuItem(correction)
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .font(EditorialType.sleepBody)
+                            .foregroundStyle(palette.mutedInk)
+                    }
+                    .accessibilityLabel("Correct main sleep")
+                }
             }
 
             HStack(alignment: .bottom, spacing: 12) {
@@ -309,11 +378,31 @@ struct EditorialSleepView: View {
                     .font(EditorialType.sleepVitalUnit)
                     .foregroundStyle(palette.mutedInk)
             }
+            if let correction = nap.correction {
+                Menu {
+                    correctionMenuItem(correction)
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(EditorialType.sleepBody)
+                        .foregroundStyle(palette.mutedInk)
+                        .padding(.leading, 4)
+                }
+                .accessibilityLabel("Correct nap")
+            }
         }
         .padding(.vertical, 8)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: nap.correction == nil ? .combine : .contain)
         .accessibilityLabel(napLabel)
         .accessibilityValue("\(duration) asleep, \(nap.windowLabel)")
+    }
+
+    private func correctionMenuItem(_ correction: EditorialSleepCorrection) -> some View {
+        Button(role: .destructive) {
+            pendingCorrection = correction
+            showingCorrectionConfirmation = true
+        } label: {
+            Label("Mark awake · \(correction.label)", systemImage: "moon.zzz")
+        }
     }
 
     private func sleepSplitCell(_ label: LocalizedStringKey, value: String) -> some View {

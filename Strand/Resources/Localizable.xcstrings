@@ -108908,6 +108908,149 @@
         "pl": { "stringUnit": { "state": "translated", "value": "Szczegóły drzemki" } }
       }
     },
+    "Correct main sleep": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "Hauptschlaf korrigieren" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Corregir el sueño principal" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Corriger le sommeil principal" } },
+        "it": { "stringUnit": { "state": "translated", "value": "Correggi il sonno principale" } },
+        "pt-PT": { "stringUnit": { "state": "translated", "value": "Corrigir o sono principal" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Исправить основной сон" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "更正主要睡眠" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "更正主要睡眠" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Popraw sen główny" } }
+      }
+    },
+    "Correct nap": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "Nickerchen korrigieren" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Corregir la siesta" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Corriger la sieste" } },
+        "it": { "stringUnit": { "state": "translated", "value": "Correggi il pisolino" } },
+        "pt-PT": { "stringUnit": { "state": "translated", "value": "Corrigir a sesta" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Исправить дневной сон" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "更正小睡" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "更正小睡" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Popraw drzemkę" } }
+      }
+    },
+    "Main sleep · %@": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "Hauptschlaf · %@" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Sueño principal · %@" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Sommeil principal · %@" } },
+        "it": { "stringUnit": { "state": "translated", "value": "Sonno principale · %@" } },
+        "pt-PT": { "stringUnit": { "state": "translated", "value": "Sono principal · %@" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Основной сон · %@" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "主要睡眠 · %@" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "主要睡眠 · %@" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Sen główny · %@" } }
+      }
+    },
+    "Mark awake": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "Als wach markieren" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Marcar como despierto" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Marquer comme éveillé" } },
+        "it": { "stringUnit": { "state": "translated", "value": "Segna come sveglio" } },
+        "pt-PT": { "stringUnit": { "state": "translated", "value": "Marcar como acordado" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Отметить как бодрствование" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "标记为清醒" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "標記為清醒" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Oznacz jako czuwanie" } }
+      }
+    },
+    "Mark awake · %@": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "Als wach markieren · %@" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Marcar como despierto · %@" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Marquer comme éveillé · %@" } },
+        "it": { "stringUnit": { "state": "translated", "value": "Segna come sveglio · %@" } },
+        "pt-PT": { "stringUnit": { "state": "translated", "value": "Marcar como acordado · %@" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Отметить как бодрствование · %@" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "标记为清醒 · %@" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "標記為清醒 · %@" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Oznacz jako czuwanie · %@" } }
+      }
+    },
+    "Mark this interval as awake?": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "Diesen Zeitraum als wach markieren?" } },
+        "es": { "stringUnit": { "state": "translated", "value": "¿Marcar este intervalo como despierto?" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Marquer cet intervalle comme éveillé ?" } },
+        "it": { "stringUnit": { "state": "translated", "value": "Segnare questo intervallo come veglia?" } },
+        "pt-PT": { "stringUnit": { "state": "translated", "value": "Marcar este intervalo como acordado?" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Отметить этот интервал как бодрствование?" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "将此时段标记为清醒？" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "將此時段標記為清醒？" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Oznaczyć ten przedział jako czuwanie?" } }
+      }
+    },
+    "Nap · %@": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "Nickerchen · %@" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Siesta · %@" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Sieste · %@" } },
+        "it": { "stringUnit": { "state": "translated", "value": "Pisolino · %@" } },
+        "pt-PT": { "stringUnit": { "state": "translated", "value": "Sesta · %@" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Дневной сон · %@" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "小睡 · %@" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "小睡 · %@" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Drzemka · %@" } }
+      }
+    },
+    "Remove %@ from the sleep record and recalculate sleep metrics?": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "%@ aus dem Schlafprotokoll entfernen und Schlafwerte neu berechnen?" } },
+        "es": { "stringUnit": { "state": "translated", "value": "¿Quitar %@ del registro de sueño y recalcular las métricas de sueño?" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Retirer %@ du relevé de sommeil et recalculer les mesures ?" } },
+        "it": { "stringUnit": { "state": "translated", "value": "Rimuovere %@ dal registro del sonno e ricalcolare le metriche?" } },
+        "pt-PT": { "stringUnit": { "state": "translated", "value": "Remover %@ do registo de sono e recalcular as métricas?" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Удалить %@ из записей сна и пересчитать показатели?" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "从睡眠记录中移除 %@ 并重新计算睡眠指标？" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "從睡眠記錄中移除 %@ 並重新計算睡眠指標？" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Usunąć %@ z zapisu snu i ponownie obliczyć wskaźniki?" } }
+      }
+    },
+    "Sleep entry removed": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "Schlafeintrag entfernt" } },
+        "es": { "stringUnit": { "state": "translated", "value": "Registro de sueño eliminado" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Entrée de sommeil supprimée" } },
+        "it": { "stringUnit": { "state": "translated", "value": "Voce del sonno rimossa" } },
+        "pt-PT": { "stringUnit": { "state": "translated", "value": "Registo de sono removido" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Запись о сне удалена" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "已移除睡眠记录" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "已移除睡眠記錄" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Usunięto wpis snu" } }
+      }
+    },
+    "Couldn’t remove sleep entry": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "Schlafeintrag konnte nicht entfernt werden" } },
+        "es": { "stringUnit": { "state": "translated", "value": "No se pudo eliminar el registro de sueño" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Impossible de supprimer l’entrée de sommeil" } },
+        "it": { "stringUnit": { "state": "translated", "value": "Impossibile rimuovere la voce del sonno" } },
+        "pt-PT": { "stringUnit": { "state": "translated", "value": "Não foi possível remover o registo de sono" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Не удалось удалить запись о сне" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "无法移除睡眠记录" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "無法移除睡眠記錄" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Nie udało się usunąć wpisu snu" } }
+      }
+    },
+    "Couldn’t restore sleep entry": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "Schlafeintrag konnte nicht wiederhergestellt werden" } },
+        "es": { "stringUnit": { "state": "translated", "value": "No se pudo restaurar el registro de sueño" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Impossible de restaurer l’entrée de sommeil" } },
+        "it": { "stringUnit": { "state": "translated", "value": "Impossibile ripristinare la voce del sonno" } },
+        "pt-PT": { "stringUnit": { "state": "translated", "value": "Não foi possível restaurar o registo de sono" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Не удалось восстановить запись о сне" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "无法恢复睡眠记录" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "無法還原睡眠記錄" } },
+        "pl": { "stringUnit": { "state": "translated", "value": "Nie udało się przywrócić wpisu snu" } }
+      }
+    },
     "Nap · %@ asleep": {
       "localizations": {
         "de": { "stringUnit": { "state": "translated", "value": "Nickerchen · %@ geschlafen" } },
