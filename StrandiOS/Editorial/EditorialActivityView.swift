@@ -11,10 +11,7 @@ import WhoopStore
 struct EditorialActivityView: View {
     @Environment(\.editorialPalette) private var palette
     @ObservedObject var store: EditorialDataStore
-    let isSavingDetected: Bool
-    let onPickSportDetected: (DetectedWorkout) -> Void
-    let onQuickSaveDetected: (DetectedWorkout) async -> Void
-    let onDismissDetected: (DetectedWorkout) -> Void
+    let onReviewDetectedWorkouts: () -> Void
     let onRefresh: () async -> Void
     let onSaveManualWorkout: (_ row: WorkoutRow, _ replacing: WorkoutRow?) async -> Void
 
@@ -50,13 +47,10 @@ struct EditorialActivityView: View {
             VStack(alignment: .leading, spacing: 0) {
                 masthead(d)
                 EditorialRule()
-                if let candidate = store.detectedWorkout {
-                    EditorialDetectedWorkoutCard(
-                        candidate: candidate,
-                        isSaving: isSavingDetected,
-                        onPickSport: { onPickSportDetected(candidate) },
-                        onQuickSave: { Task { await onQuickSaveDetected(candidate) } },
-                        onDismiss: { onDismissDetected(candidate) }
+                if !store.detectedWorkouts.isEmpty {
+                    EditorialDetectedWorkoutEntry(
+                        count: store.detectedWorkouts.count,
+                        action: onReviewDetectedWorkouts
                     )
                     EditorialRule()
                 }

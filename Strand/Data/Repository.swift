@@ -3278,6 +3278,19 @@ final class Repository: ObservableObject {
         autoDismissedTokens: [String],
         detectedDismissedTokens: [String]
     ) -> DetectedWorkout? {
+        selectAutoDetectCandidates(
+            candidates,
+            autoDismissedTokens: autoDismissedTokens,
+            detectedDismissedTokens: detectedDismissedTokens
+        ).first
+    }
+
+    /// Select every recent suggestion after applying both durable dismissal contracts, newest first.
+    nonisolated static func selectAutoDetectCandidates(
+        _ candidates: [DetectedWorkout],
+        autoDismissedTokens: [String],
+        detectedDismissedTokens: [String]
+    ) -> [DetectedWorkout] {
         let exact = Set(autoDismissedTokens)
         let legacy = WorkoutSource.parseDismissedSpans(detectedDismissedTokens)
         return candidates
@@ -3287,7 +3300,7 @@ final class Repository: ObservableObject {
                         candidate.startSec < span.end && span.start < candidate.endSec
                     }
             }
-            .max(by: { $0.startSec < $1.startSec })
+            .sorted { $0.startSec > $1.startSec }
     }
 
     /// Hard cap on the dismissed-span list , a backstop so the UserDefaults array can't grow without
@@ -3324,16 +3337,16 @@ final class Repository: ObservableObject {
         return fresh.indices.filter { keepIdx.contains($0) }.map { fresh[$0] }
     }
 
-    /// Run the opt-in detector over the last `daysBack` days of HR and return the single best
-    /// candidate to suggest , newest first , that is NOT already saved and NOT previously dismissed.
+    /// Run the opt-in detector over the last `daysBack` days of HR and return all candidates, newest
+    /// first, that are NOT already saved and NOT previously dismissed.
     /// Returns nil when the toggle is off, there's nothing to suggest, or detection finds nothing.
     /// PURE READ: never writes a workout. The window scans from `daysBack` days ago to now.
-    func autoDetectCandidate(daysBack: Int = 2) async -> DetectedWorkout? {
-        guard PuffinExperiment.autoDetectWorkoutsEnabled else { return nil }
+    func autoDetectCandidates(daysBack: Int = 2) async -> [DetectedWorkout] {
+        guard PuffinExperiment.autoDetectWorkoutsEnabled else { return [] }
         let now = Int(Date().timeIntervalSince1970)
         let from = now - daysBack * 86_400
         let samples = await hrSamples(from: from, to: now, limit: 200_000)
-        guard samples.count >= 2 else { return nil }
+        guard samples.count >= 2 else { return [] }
         let hr = samples.map { (ts: $0.ts, bpm: $0.bpm) }
 
         // Resting HR: most recent nightly RHR in range, else the detector's own default (60).
@@ -3373,10 +3386,16 @@ final class Repository: ObservableObject {
                                                     motion: nil, savedSpans: savedSpans,
                                                     minimumSustainedMinutes: AutoWorkoutDetector.minSustainedMin)
         }
-        return Self.selectAutoDetectCandidate(
+        return Self.selectAutoDetectCandidates(
             candidates,
             autoDismissedTokens: autoDetectDismissedSpans,
             detectedDismissedTokens: dismissedDetectedSpans)
+    }
+
+    /// Compatibility accessor for the Classic suggestion card, which still presents one candidate.
+    func autoDetectCandidate(daysBack: Int = 2) async -> DetectedWorkout? {
+        let candidates = await autoDetectCandidates(daysBack: daysBack)
+        return candidates.first
     }
 
     /// SAVE a suggested window as a manual-style "Workout" (generic sport , we don't claim a sport we

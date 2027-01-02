@@ -26,8 +26,7 @@ struct EditorialRootView: View {
     @State private var archiveWindow: EditorialWindow = .d14
     @State private var activeSheet: UtilitySheet?
     @State private var activeCheckIn: EditorialCheckInRequest?
-    @State private var detectedPrefillTarget: DetectedPrefillTarget?
-    @State private var isSavingDetectedWorkout = false
+    @State private var showDetectedWorkoutReview = false
 
     let onSwitchToClassic: () -> Void
 
@@ -108,8 +107,7 @@ struct EditorialRootView: View {
                         forDayKey: store.selectedDayKey,
                         behaviorInsight: store.strongestBehaviorInsight()
                     ),
-                    detectedWorkout: store.detectedWorkout,
-                    isSavingDetected: isSavingDetectedWorkout,
+                    detectedWorkouts: store.detectedWorkouts,
                     canStepBack: store.canStepBackward,
                     canStepForward: store.canStepForward,
                     onStepDay: { store.stepSelectedDay(by: $0) },
@@ -136,11 +134,7 @@ struct EditorialRootView: View {
                             focusedQuestion: focusedQuestion
                         )
                     },
-                    onPickSportDetected: { candidate in
-                        detectedPrefillTarget = DetectedPrefillTarget(candidate: candidate)
-                    },
-                    onQuickSaveDetected: quickSaveDetectedWorkout,
-                    onDismissDetected: dismissDetectedWorkout,
+                    onReviewDetectedWorkouts: { showDetectedWorkoutReview = true },
                     onRefresh: refreshAll
                 )
                 .tabItem { Label("Today", systemImage: "square.grid.2x2") }
@@ -148,12 +142,7 @@ struct EditorialRootView: View {
 
                 EditorialActivityView(
                     store: store,
-                    isSavingDetected: isSavingDetectedWorkout,
-                    onPickSportDetected: { candidate in
-                        detectedPrefillTarget = DetectedPrefillTarget(candidate: candidate)
-                    },
-                    onQuickSaveDetected: quickSaveDetectedWorkout,
-                    onDismissDetected: dismissDetectedWorkout,
+                    onReviewDetectedWorkouts: { showDetectedWorkoutReview = true },
                     onRefresh: refreshAll,
                     onSaveManualWorkout: saveManualWorkout
                 )
@@ -227,18 +216,17 @@ struct EditorialRootView: View {
             Task { await store.reload(from: repo, demoMode: enabled) }
         }
         .onChangeCompat(of: autoDetectWorkoutsEnabled) { _ in
-            Task { await store.reloadDetectedWorkout(from: repo) }
+            Task { await store.reloadDetectedWorkouts(from: repo) }
         }
         .sheet(item: $activeSheet) { sheet in
             utilitySheetView(sheet)
                 .editorialSheet(palette: palette)
         }
-        .sheet(item: $detectedPrefillTarget) { target in
-            ManualWorkoutSheet(editing: target.prefillRow) { row, _ in
-                Task {
-                    await savePrefilledDetectedWorkout(row, candidate: target.candidate)
-                }
+        .sheet(isPresented: $showDetectedWorkoutReview) {
+            EditorialDetectedWorkoutReviewSheet(items: store.detectedWorkouts) { updates in
+                await applyDetectedWorkoutReviews(updates)
             }
+            .editorialSheet(palette: palette, detents: [.medium, .large])
         }
         .sheet(item: $activeCheckIn) { request in
             let answers = store.checkInAnswers(forDayKey: request.dayKey)
@@ -291,37 +279,31 @@ struct EditorialRootView: View {
         await refreshAll()
     }
 
-    private func quickSaveDetectedWorkout(_ candidate: DetectedWorkout) async {
-        isSavingDetectedWorkout = true
-        defer { isSavingDetectedWorkout = false }
+    private func applyDetectedWorkoutReviews(_ updates: [EditorialDetectedWorkoutReview]) async -> Bool {
+        guard !updates.isEmpty else { return false }
         if demoDataEnabled {
-            store.clearDetectedWorkout(markDemoHandled: true)
-            return
+            let excluded = updates.filter { !$0.isIncluded }
+            store.setDetectedWorkoutReviews(excluded, markDemoHandled: excluded.isEmpty)
+            return true
         }
-        if await repo.saveDetectedWorkout(candidate) {
+
+        var remaining = updates.filter { !$0.isIncluded }
+        var savedAtLeastOne = false
+        var failed = false
+        for item in updates where item.isIncluded {
+            if await repo.saveDetectedWorkout(item.candidate) {
+                savedAtLeastOne = true
+            } else {
+                remaining.append(item)
+                failed = true
+            }
+        }
+        store.setDetectedWorkoutReviews(remaining)
+        if savedAtLeastOne {
             await model.intelligence.analyzeRecent()
-            await refreshAll()
         }
-    }
-
-    private func savePrefilledDetectedWorkout(_ row: WorkoutRow, candidate: DetectedWorkout) async {
-        isSavingDetectedWorkout = true
-        defer { isSavingDetectedWorkout = false }
-        if demoDataEnabled {
-            store.clearDetectedWorkout(markDemoHandled: true)
-            return
-        }
-        await repo.saveManualWorkout(row, replacing: nil)
-        repo.dismissDetectedSuggestion(candidate)
-        await model.intelligence.analyzeRecent()
         await refreshAll()
-    }
-
-    private func dismissDetectedWorkout(_ candidate: DetectedWorkout) {
-        if !demoDataEnabled {
-            repo.dismissDetectedSuggestion(candidate)
-        }
-        store.clearDetectedWorkout(markDemoHandled: true)
+        return !failed
     }
 
     private func openAfterDismiss(_ target: UtilitySheet) {
@@ -376,26 +358,4 @@ private enum UtilitySheet: String, Identifiable {
     var id: String { rawValue }
 }
 
-private struct DetectedPrefillTarget: Identifiable {
-    let id = UUID()
-    let candidate: DetectedWorkout
-
-    var prefillRow: WorkoutRow {
-        WorkoutRow(
-            startTs: candidate.startSec,
-            endTs: candidate.endSec,
-            sport: "",
-            source: "manual",
-            durationS: Double(max(60, candidate.endSec - candidate.startSec)),
-            energyKcal: nil,
-            avgHr: candidate.avgBpm,
-            maxHr: candidate.peakBpm,
-            strain: nil,
-            distanceM: nil,
-            zonesJSON: nil,
-            notes: nil,
-            steps: nil
-        )
-    }
-}
 #endif

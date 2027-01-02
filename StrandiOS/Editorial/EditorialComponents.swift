@@ -492,4 +492,199 @@ struct EditorialDetectedWorkoutCard: View {
         .padding(.vertical, 12)
     }
 }
+
+/// Compact entry point for the reversible detected workout review sheet.
+struct EditorialDetectedWorkoutEntry: View {
+    @Environment(\.editorialPalette) private var palette
+    let count: Int
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Rectangle()
+                    .fill(palette.amber)
+                    .frame(width: 2.5)
+                VStack(alignment: .leading, spacing: 5) {
+                    EditorialKicker(text: "Detected workouts", color: palette.amber)
+                    Text("Review \(count) session\(count == 1 ? "" : "s")")
+                        .font(EditorialType.body.weight(.medium))
+                        .foregroundStyle(palette.ink)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(palette.mutedInk)
+            }
+            .frame(minHeight: EditorialLayout.controlHitTarget)
+            .padding(.horizontal, 13)
+            .background(palette.paper)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, EditorialLayout.horizontalInset)
+        .padding(.vertical, 10)
+        .accessibilityLabel("Review \(count) detected workout sessions")
+    }
+}
+
+/// Batch include/exclude editor for detected sessions. Excluded detections are persisted by the store
+/// and remain in this list so they can be included in a later review.
+struct EditorialDetectedWorkoutReviewSheet: View {
+    @Environment(\.editorialPalette) private var palette
+    @Environment(\.dismiss) private var dismiss
+
+    let items: [EditorialDetectedWorkoutReview]
+    let onApply: ([EditorialDetectedWorkoutReview]) async -> Bool
+
+    @State private var draftIncluded: [String: Bool]
+    @State private var isApplying = false
+    @State private var failure = false
+
+    init(items: [EditorialDetectedWorkoutReview],
+         onApply: @escaping ([EditorialDetectedWorkoutReview]) async -> Bool) {
+        self.items = items
+        self.onApply = onApply
+        _draftIncluded = State(initialValue: Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0.isIncluded) }))
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                EditorialKicker(text: "Workout detection", color: palette.amber)
+                Text("Review sessions")
+                    .font(EditorialType.screenTitle)
+                    .foregroundStyle(palette.ink)
+                    .padding(.top, 5)
+                Text("Include detected sessions you want saved to Activity. Turn one off to keep it here for later.")
+                    .font(EditorialType.caption)
+                    .foregroundStyle(palette.mutedInk)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 7)
+
+                HStack(alignment: .firstTextBaseline) {
+                    EditorialKicker(text: "Selected")
+                    Spacer()
+                    Text(inclusionSummary)
+                        .font(EditorialType.caption)
+                        .foregroundStyle(palette.mutedInk)
+                }
+                .padding(.top, 18)
+                EditorialRule().padding(.top, 9)
+
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    if index > 0 { EditorialRule() }
+                    workoutRow(item)
+                }
+
+                Text("Sessions marked not included stay in this review and can be included again.")
+                    .font(EditorialType.caption)
+                    .foregroundStyle(palette.mutedInk)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 12)
+            }
+            .padding(.horizontal, EditorialLayout.sheetInset)
+            .padding(.top, EditorialLayout.sheetTopInset)
+            .padding(.bottom, EditorialLayout.sheetBottomInset)
+        }
+        .background(palette.background)
+        .onChange(of: items) { _, updated in
+            draftIncluded = Dictionary(uniqueKeysWithValues: updated.map { ($0.id, $0.isIncluded) })
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Button(action: applyChanges) {
+                HStack(spacing: 8) {
+                    if isApplying { ProgressView().tint(palette.background) }
+                    Text("Apply changes")
+                        .font(EditorialType.body.weight(.medium))
+                }
+                .frame(maxWidth: .infinity, minHeight: EditorialLayout.controlHitTarget)
+                .foregroundStyle(canApply ? palette.background : palette.mutedInk)
+                .background(canApply ? palette.sage : palette.paper)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(isApplying || !canApply)
+            .padding(.horizontal, EditorialLayout.sheetInset)
+            .padding(.top, 10)
+            .padding(.bottom, 8)
+            .background(palette.background)
+        }
+        .alert("Couldn’t apply workout changes", isPresented: $failure) {
+            Button("OK", role: .cancel) {}
+        }
+    }
+
+    private func workoutRow(_ item: EditorialDetectedWorkoutReview) -> some View {
+        let included = draftIncluded[item.id, default: item.isIncluded]
+        let startDate = Date(timeIntervalSince1970: TimeInterval(item.startSec))
+        let endDate = Date(timeIntervalSince1970: TimeInterval(item.endSec))
+        let dayLabel: String = {
+            if Calendar.current.isDateInToday(startDate) { return "Today" }
+            if Calendar.current.isDateInYesterday(startDate) { return "Yesterday" }
+            return EditorialSleepFormat.upperDateFormatter.string(from: startDate)
+        }()
+        let interval = "\(dayLabel) · \(EditorialSleepFormat.timeFormatter.string(from: startDate))–\(EditorialSleepFormat.timeFormatter.string(from: endDate))"
+
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(interval)
+                .font(EditorialType.sleepBody)
+                .foregroundStyle(included ? palette.ink : palette.mutedInk)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("\(item.durationMin)m · avg \(item.avgBpm) bpm · peak \(item.peakBpm) bpm")
+                .font(EditorialType.scaleMono)
+                .monospacedDigit()
+                .foregroundStyle(palette.mutedInk)
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(included ? "Included" : "Not included")
+                        .font(EditorialType.caption.weight(.medium))
+                        .foregroundStyle(included ? palette.sage : palette.mutedInk)
+                    Text("Include in activity")
+                        .font(EditorialType.micro)
+                        .foregroundStyle(palette.mutedInk)
+                }
+                Spacer()
+                Toggle("Include in activity", isOn: Binding(
+                    get: { draftIncluded[item.id, default: item.isIncluded] },
+                    set: { draftIncluded[item.id] = $0 }
+                ))
+                .labelsHidden()
+                .tint(palette.sage)
+                .accessibilityLabel("Include in activity · \(interval)")
+                .accessibilityValue(included ? "Included" : "Not included")
+            }
+            .frame(minHeight: EditorialLayout.controlHitTarget)
+        }
+        .padding(.vertical, 13)
+    }
+
+    private var includedCount: Int {
+        items.filter { draftIncluded[$0.id, default: $0.isIncluded] }.count
+    }
+
+    private var inclusionSummary: String {
+        "\(includedCount) included · \(items.count - includedCount) not included"
+    }
+
+    private var canApply: Bool {
+        items.contains { draftIncluded[$0.id, default: $0.isIncluded] != $0.isIncluded } || includedCount > 0
+    }
+
+    private func applyChanges() {
+        guard !isApplying, canApply else { return }
+        isApplying = true
+        Task {
+            let updated = items.map { item in
+                EditorialDetectedWorkoutReview(
+                    candidate: item.candidate,
+                    isIncluded: draftIncluded[item.id, default: item.isIncluded]
+                )
+            }
+            let applied = await onApply(updated)
+            isApplying = false
+            if applied { dismiss() } else { failure = true }
+        }
+    }
+}
 #endif

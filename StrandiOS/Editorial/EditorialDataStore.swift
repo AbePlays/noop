@@ -18,7 +18,7 @@ final class EditorialDataStore: ObservableObject {
     @Published private(set) var journalEntries: [JournalEntry] = []
     @Published private(set) var sleepNights: [EditorialSleepNight] = []  // newest -> oldest
     @Published private(set) var selectedSleepNightKey: String? = nil
-    @Published private(set) var detectedWorkout: DetectedWorkout? = nil
+    @Published private(set) var detectedWorkouts: [EditorialDetectedWorkoutReview] = []
     @Published private(set) var isLoaded = false
     @Published private(set) var isDemoMode = false
     @Published private(set) var vo2Max: EditorialVo2MaxSummary?
@@ -33,6 +33,10 @@ final class EditorialDataStore: ObservableObject {
     private var demoDetectedHandled = false
     private var appleStepsByDay: [String: Int] = [:]
     private var estimatedStepsByDay: [String: Int] = [:]
+
+    private static let detectedWorkoutReviewKey = "editorial.detectedWorkoutReview.v1"
+    private static let detectedWorkoutReviewMaxAge = 30 * 86_400
+    private static let detectedWorkoutReviewMaxCount = 200
 
     private static let dayParser: DateFormatter = {
         let f = DateFormatter()
@@ -100,7 +104,7 @@ final class EditorialDataStore: ObservableObject {
                 history: demoHistory,
                 methodLabel: "Estimated · heart-rate ratio"
             )
-            self.detectedWorkout = Self.demoDetectedCandidate(handled: demoDetectedHandled)
+            await reloadDetectedWorkouts(from: repo)
             isLoaded = true
             return
         }
@@ -136,11 +140,17 @@ final class EditorialDataStore: ObservableObject {
 
         self.rawDays = days
         self.appleStepsByDay = Dictionary(
-            appleRows.compactMap { row in row.steps.map { (row.day, $0) } },
-            uniquingKeysWith: { _, latest in latest }
+            appleRows.compactMap { row in
+                guard let s = row.steps, s > 0 else { return nil }
+                return (row.day, s)
+            },
+            uniquingKeysWith: max
         )
         self.estimatedStepsByDay = Dictionary(
-            estimatedSteps.map { ($0.day, Int($0.value.rounded())) },
+            estimatedSteps.compactMap { p in
+                let rounded = Int(p.value.rounded())
+                return rounded > 0 ? (p.day, rounded) : nil
+            },
             uniquingKeysWith: { _, latest in latest }
         )
         self.workouts = loadedWorkouts
@@ -171,23 +181,57 @@ final class EditorialDataStore: ObservableObject {
             selectedDayKey = built.last?.dayKey ?? Repository.localDayKey(Date())
         }
         await loadVo2Max(from: repo)
-        self.detectedWorkout = await repo.autoDetectCandidate()
+        await reloadDetectedWorkouts(from: repo)
         isLoaded = true
     }
 
-    func reloadDetectedWorkout(from repo: Repository) async {
+    func reloadDetectedWorkouts(from repo: Repository) async {
         if isDemoMode {
-            detectedWorkout = Self.demoDetectedCandidate(handled: demoDetectedHandled)
+            if let candidate = Self.demoDetectedCandidate(handled: demoDetectedHandled) {
+                let id = "\(candidate.startSec):\(candidate.endSec)"
+                let existing = detectedWorkouts.first { $0.id == id }
+                detectedWorkouts = [EditorialDetectedWorkoutReview(
+                    candidate: candidate,
+                    isIncluded: existing?.isIncluded ?? true
+                )]
+            } else {
+                detectedWorkouts = []
+            }
             return
         }
-        detectedWorkout = await repo.autoDetectCandidate()
+        let cutoff = Int(Date().timeIntervalSince1970) - Self.detectedWorkoutReviewMaxAge
+        var merged = Self.loadDetectedWorkoutReview()
+            .filter { $0.endSec >= cutoff }
+        var known = Set(merged.map(\.id))
+        for candidate in await repo.autoDetectCandidates() {
+            let item = EditorialDetectedWorkoutReview(candidate: candidate)
+            guard known.insert(item.id).inserted else { continue }
+            merged.append(item)
+        }
+        merged.sort { $0.startSec > $1.startSec }
+        if merged.count > Self.detectedWorkoutReviewMaxCount {
+            merged = Array(merged.prefix(Self.detectedWorkoutReviewMaxCount))
+        }
+        setDetectedWorkoutReviews(merged)
     }
 
-    func clearDetectedWorkout(markDemoHandled: Bool = false) {
+    func setDetectedWorkoutReviews(_ reviews: [EditorialDetectedWorkoutReview], markDemoHandled: Bool = false) {
         if markDemoHandled && isDemoMode {
             demoDetectedHandled = true
         }
-        detectedWorkout = nil
+        let ordered = reviews.sorted { $0.startSec > $1.startSec }
+        detectedWorkouts = Array(ordered.prefix(Self.detectedWorkoutReviewMaxCount))
+        guard !isDemoMode else { return }
+        guard let data = try? JSONEncoder().encode(detectedWorkouts) else { return }
+        UserDefaults.standard.set(data, forKey: Self.detectedWorkoutReviewKey)
+    }
+
+    private static func loadDetectedWorkoutReview() -> [EditorialDetectedWorkoutReview] {
+        guard let data = UserDefaults.standard.data(forKey: detectedWorkoutReviewKey),
+              let decoded = try? JSONDecoder().decode([EditorialDetectedWorkoutReview].self, from: data) else {
+            return []
+        }
+        return decoded
     }
 
     private static func demoDetectedCandidate(handled: Bool) -> DetectedWorkout? {
@@ -798,13 +842,13 @@ final class EditorialDataStore: ObservableObject {
             guard let index = summaries.firstIndex(where: { $0.dayKey == dayKey }) else { return nil }
             return EditorialStepCount(count: 5_200 + (index * 1_137 % 7_600), isEstimated: false)
         }
-        if let count = rawDays.first(where: { $0.day == dayKey })?.steps {
+        if let count = rawDays.first(where: { $0.day == dayKey })?.steps, count > 0 {
             return EditorialStepCount(count: count, isEstimated: false)
         }
-        if let count = appleStepsByDay[dayKey] {
+        if let count = appleStepsByDay[dayKey], count > 0 {
             return EditorialStepCount(count: count, isEstimated: false)
         }
-        if let count = estimatedStepsByDay[dayKey] {
+        if let count = estimatedStepsByDay[dayKey], count > 0 {
             return EditorialStepCount(count: count, isEstimated: true)
         }
         return nil

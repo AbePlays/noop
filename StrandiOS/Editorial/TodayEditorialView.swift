@@ -13,8 +13,7 @@ struct TodayEditorialView: View {
     let dailyPlan: EditorialDailyPlan?
     let behaviorInsight: EditorialBehaviorInsight?
     let digest: EditorialTodayDigest
-    let detectedWorkout: DetectedWorkout?
-    let isSavingDetected: Bool
+    let detectedWorkouts: [EditorialDetectedWorkoutReview]
     let canStepBack: Bool
     let canStepForward: Bool
     let onStepDay: (Int) -> Void
@@ -24,9 +23,7 @@ struct TodayEditorialView: View {
     let onOpenArchive: () -> Void
     let onOpenSleep: () -> Void
     let onOpenCheckIn: (String?) -> Void
-    let onPickSportDetected: (DetectedWorkout) -> Void
-    let onQuickSaveDetected: (DetectedWorkout) async -> Void
-    let onDismissDetected: (DetectedWorkout) -> Void
+    let onReviewDetectedWorkouts: () -> Void
     let onRefresh: () async -> Void
 
     var body: some View {
@@ -35,14 +32,8 @@ struct TodayEditorialView: View {
                 if let summary {
                     heroSection(summary)
                     EditorialRule()
-                    if let candidate = detectedWorkout {
-                        EditorialDetectedWorkoutCard(
-                            candidate: candidate,
-                            isSaving: isSavingDetected,
-                            onPickSport: { onPickSportDetected(candidate) },
-                            onQuickSave: { Task { await onQuickSaveDetected(candidate) } },
-                            onDismiss: { onDismissDetected(candidate) }
-                        )
+                    if !detectedWorkouts.isEmpty {
+                        EditorialDetectedWorkoutEntry(count: detectedWorkouts.count, action: onReviewDetectedWorkouts)
                         EditorialRule()
                     }
                     movedSection(digest.moved)

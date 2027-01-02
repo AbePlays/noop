@@ -1,4 +1,5 @@
 import Foundation
+import StrandAnalytics
 
 // MARK: - Four-entity Editorial × Swiss view-model schema
 //
@@ -32,6 +33,33 @@ enum EditorialMoreRoute: String, Hashable, Identifiable, Sendable {
     case archive
 
     var id: String { rawValue }
+}
+
+/// A detected HR window held for review. The persisted include flag lets an excluded detection remain
+/// available for a later review, matching the reversible sleep interval flow.
+struct EditorialDetectedWorkoutReview: Identifiable, Codable, Equatable, Sendable {
+    let startSec: Int
+    let endSec: Int
+    let avgBpm: Int
+    let peakBpm: Int
+    let durationMin: Int
+    var isIncluded: Bool
+
+    var id: String { "\(startSec):\(endSec)" }
+
+    var candidate: DetectedWorkout {
+        DetectedWorkout(startSec: startSec, endSec: endSec, avgBpm: avgBpm,
+                        peakBpm: peakBpm, durationMin: durationMin)
+    }
+
+    init(candidate: DetectedWorkout, isIncluded: Bool = true) {
+        startSec = candidate.startSec
+        endSec = candidate.endSec
+        avgBpm = candidate.avgBpm
+        peakBpm = candidate.peakBpm
+        durationMin = candidate.durationMin
+        self.isIncluded = isIncluded
+    }
 }
 
 /// Rolling comparison window for the Archive index sheet and baseline bands.
