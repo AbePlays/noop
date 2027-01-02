@@ -6,7 +6,7 @@ import WhoopStore
 
 /// Tab 2 — Activity.
 /// Editorial × Swiss view over NOOP's workout history, strain, steps, HR zones, and 13-week
-/// active-calorie grid, reusing `StartWorkoutSheet`, `LiveWorkoutView`, `ManualWorkoutSheet`,
+/// active-calorie grid, reusing `StartWorkoutSheet`, `LiveWorkoutView`,
 /// and `WorkoutDetailView`.
 struct EditorialActivityView: View {
     @Environment(\.editorialPalette) private var palette
@@ -77,11 +77,10 @@ struct EditorialActivityView: View {
             }
         }
         .sheet(isPresented: $showManualSheet) {
-            ManualWorkoutSheet(editing: nil) { row, replacing in
-                Task {
-                    await onSaveManualWorkout(row, replacing)
-                }
+            EditorialAddWorkoutSheet { row in
+                await onSaveManualWorkout(row, nil)
             }
+            .editorialSheet(palette: palette, detents: [.large])
         }
         .sheet(item: $detailTarget) { target in
             NavigationStack {
@@ -196,7 +195,7 @@ struct EditorialActivityView: View {
             Button {
                 showManualSheet = true
             } label: {
-                Text("+ LOG WORKOUT")
+                Text("+ ADD WORKOUT")
                     .font(EditorialType.micro.weight(.medium))
                     .tracking(0.7)
                     .foregroundStyle(palette.ink)
@@ -209,7 +208,7 @@ struct EditorialActivityView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Log a manual workout")
+            .accessibilityLabel("Add a workout")
         }
         .padding(.horizontal, EditorialLayout.horizontalInset)
         .padding(.vertical, 12)
@@ -455,6 +454,318 @@ struct EditorialActivityView: View {
         }
         .padding(.horizontal, EditorialLayout.horizontalInset)
         .padding(.vertical, EditorialLayout.sectionVerticalInset)
+    }
+}
+
+private struct EditorialAddWorkoutSheet: View {
+    @Environment(\.editorialPalette) private var palette
+    @Environment(\.dismiss) private var dismiss
+
+    let onSave: (WorkoutRow) async -> Void
+
+    @State private var sport = ""
+    @State private var start: Date
+    @State private var durationMin = 45
+    @State private var distanceText = ""
+    @State private var avgHrText = ""
+    @State private var caloriesText = ""
+    @State private var isSaving = false
+    @FocusState private var focusedNumberField: NumberField?
+
+    @AppStorage(UnitPrefs.systemKey) private var unitSystemRaw = UnitSystem.metric.rawValue
+    @AppStorage(UnitPrefs.distanceSystemKey) private var distanceSystemRaw = ""
+
+    private enum NumberField: Hashable { case distance, avgHr, calories }
+
+    init(onSave: @escaping (WorkoutRow) async -> Void) {
+        self.onSave = onSave
+        let now = Date()
+        _start = State(initialValue: now.addingTimeInterval(-45 * 60))
+    }
+
+    private var distanceUnitSystem: UnitSystem {
+        UnitPrefs.resolveDistance(
+            system: UnitSystem(rawValue: unitSystemRaw) ?? .metric,
+            override: distanceSystemRaw
+        )
+    }
+
+    private var distanceUnit: String { UnitFormatter.distanceUnit(distanceUnitSystem) }
+
+    private var end: Date {
+        start.addingTimeInterval(TimeInterval(durationMin * 60))
+    }
+
+    private var maxDurationMin: Int {
+        max(1, min(24 * 60, Int(Date().timeIntervalSince(start) / 60)))
+    }
+
+    private var startBinding: Binding<Date> {
+        Binding(
+            get: { start },
+            set: { picked in
+                let latestStart = Date().addingTimeInterval(-TimeInterval(durationMin * 60))
+                start = min(picked, latestStart)
+            }
+        )
+    }
+
+    private var durationBinding: Binding<Int> {
+        Binding(
+            get: { min(durationMin, maxDurationMin) },
+            set: { durationMin = min(max(1, $0), maxDurationMin) }
+        )
+    }
+
+    private var distanceMeters: Double? {
+        let text = distanceText.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty, let value = Double(text), value >= 0 else { return nil }
+        let kilometers = distanceUnitSystem == .imperial ? value / UnitFormatter.milesPerKilometer : value
+        return kilometers * 1_000
+    }
+
+    private var averageHr: Int? { Int(avgHrText.trimmingCharacters(in: .whitespaces)) }
+    private var calories: Double? { Double(caloriesText.trimmingCharacters(in: .whitespaces)) }
+
+    private var builtRow: WorkoutRow? {
+        if !avgHrText.trimmingCharacters(in: .whitespaces).isEmpty && averageHr == nil { return nil }
+        if !caloriesText.trimmingCharacters(in: .whitespaces).isEmpty && calories == nil { return nil }
+        if !distanceText.trimmingCharacters(in: .whitespaces).isEmpty && distanceMeters == nil { return nil }
+        return WorkoutSource.buildManualRowFromSpan(
+            start: start,
+            end: end,
+            sport: sport,
+            avgHr: averageHr,
+            energyKcal: calories,
+            distanceM: distanceMeters
+        )
+    }
+
+    private var validationNote: String? {
+        if sport.trimmingCharacters(in: .whitespaces).isEmpty { return "Choose or enter a sport." }
+        if end > Date() { return "The workout can’t end in the future." }
+        if end.timeIntervalSince(start) < Double(WorkoutSource.minManualSpanSeconds) {
+            return "A workout must be at least 1 minute."
+        }
+        if !avgHrText.trimmingCharacters(in: .whitespaces).isEmpty,
+           averageHr == nil || !(25...250).contains(averageHr ?? -1) {
+            return "Average HR must be 25–250 bpm."
+        }
+        if !caloriesText.trimmingCharacters(in: .whitespaces).isEmpty,
+           calories == nil || (calories ?? -1) < 0 || (calories ?? 0) > 20_000 {
+            return "Calories must be 0–20,000."
+        }
+        if !distanceText.trimmingCharacters(in: .whitespaces).isEmpty,
+           distanceMeters == nil || (distanceMeters ?? -1) < 0 || (distanceMeters ?? 0) > 1_000_000 {
+            return distanceUnitSystem == .imperial
+                ? "Distance must be 0–621 mi."
+                : "Distance must be 0–1,000 km."
+        }
+        return builtRow == nil ? "Check the workout details and try again." : nil
+    }
+
+    private var sportChoices: [String] {
+        let query = sport.trimmingCharacters(in: .whitespaces)
+        let choices = query.isEmpty
+            ? RecentSportsPrefs.recent() + WorkoutCatalog.all.map(\.name)
+            : WorkoutCatalog.matching(query).map(\.name)
+        var seen = Set<String>()
+        return choices.filter { seen.insert($0.lowercased()).inserted }.prefix(8).map { $0 }
+    }
+
+    private var durationLabel: String {
+        let hours = durationBinding.wrappedValue / 60
+        let minutes = durationBinding.wrappedValue % 60
+        if hours > 0 && minutes > 0 { return "\(hours)h \(minutes)m" }
+        if hours > 0 { return "\(hours)h" }
+        return "\(minutes)m"
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                EditorialKicker(text: "Activity")
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Add workout")
+                        .font(EditorialType.screenTitle)
+                        .foregroundStyle(palette.ink)
+                    Spacer()
+                    Button("Cancel") { dismiss() }
+                        .font(EditorialType.caption.weight(.medium))
+                        .foregroundStyle(palette.sage)
+                        .disabled(isSaving)
+                }
+                .padding(.top, 6)
+                Text("Log a session you tracked elsewhere.")
+                    .font(EditorialType.body)
+                    .foregroundStyle(palette.mutedInk)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 7)
+
+                EditorialRule()
+                    .padding(.top, 16)
+
+                EditorialSectionHeading(title: "Session", bottomInset: EditorialLayout.sectionHeadingGap)
+                    .padding(.top, EditorialLayout.sectionVerticalInset)
+                formField("Sport · required") {
+                    TextField("e.g. Running, Football", text: $sport)
+                        .font(EditorialType.body)
+                        .foregroundStyle(palette.ink)
+                        .textInputAutocapitalization(.words)
+                        .padding(.horizontal, 11)
+                        .frame(minHeight: 42)
+                        .background(palette.paper)
+                        .overlay { Rectangle().stroke(palette.rule, lineWidth: 1) }
+                        .accessibilityLabel("Sport")
+                    if !sportChoices.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(sportChoices, id: \.self) { choice in
+                                    EditorialChoiceButton(
+                                        title: choice,
+                                        isSelected: choice.caseInsensitiveCompare(sport) == .orderedSame
+                                    ) { sport = choice }
+                                }
+                            }
+                        }
+                    }
+                }
+                EditorialRule()
+
+                formField("Start") {
+                    DatePicker("Start date and time", selection: startBinding, in: ...Date(),
+                               displayedComponents: [.date, .hourAndMinute])
+                        .labelsHidden()
+                        .datePickerStyle(.compact)
+                        .tint(palette.sage)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                EditorialRule()
+
+                formField("Duration") {
+                    HStack(spacing: 8) {
+                        durationButton(symbol: "minus", enabled: durationBinding.wrappedValue > 1) {
+                            durationBinding.wrappedValue = max(1, durationBinding.wrappedValue - 5)
+                        }
+                        Text(durationLabel)
+                            .font(EditorialType.dataMono)
+                            .monospacedDigit()
+                            .foregroundStyle(palette.ink)
+                            .frame(minWidth: 72)
+                        durationButton(symbol: "plus", enabled: durationBinding.wrappedValue < maxDurationMin) {
+                            durationBinding.wrappedValue = min(maxDurationMin, durationBinding.wrappedValue + 5)
+                        }
+                        Spacer(minLength: 4)
+                        Text("Ends \(EditorialSleepFormat.timeFormatter.string(from: end))")
+                            .font(EditorialType.micro)
+                            .foregroundStyle(palette.mutedInk)
+                    }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel("Workout duration")
+                }
+                EditorialRule()
+
+                EditorialSectionHeading(title: "Optional details", bottomInset: EditorialLayout.sectionHeadingGap)
+                    .padding(.top, EditorialLayout.sectionVerticalInset)
+                formField("Distance") {
+                    numberField("optional", text: $distanceText, unit: distanceUnit, field: .distance)
+                }
+                EditorialRule()
+                formField("Average heart rate") {
+                    numberField("optional", text: $avgHrText, unit: "bpm", field: .avgHr)
+                }
+                EditorialRule()
+                formField("Calories") {
+                    numberField("optional", text: $caloriesText, unit: "kcal", field: .calories)
+                }
+
+                if let validationNote {
+                    Text(validationNote)
+                        .font(EditorialType.caption)
+                        .foregroundStyle(palette.amber)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 12)
+                }
+            }
+            .padding(.horizontal, EditorialLayout.sheetInset)
+            .padding(.top, EditorialLayout.sheetTopInset)
+            .padding(.bottom, 18)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .keyboardDoneToolbar($focusedNumberField)
+        .background(palette.background)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Button(action: save) {
+                HStack(spacing: 7) {
+                    if isSaving { ProgressView().tint(palette.background) }
+                    Text("Add workout")
+                        .font(EditorialType.body.weight(.medium))
+                }
+                .foregroundStyle(builtRow == nil ? palette.mutedInk : palette.background)
+                .frame(maxWidth: .infinity, minHeight: EditorialLayout.controlHitTarget)
+                .background(builtRow == nil ? palette.paper : palette.sage)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(isSaving || builtRow == nil)
+            .padding(.horizontal, EditorialLayout.sheetInset)
+            .padding(.top, 10)
+            .padding(.bottom, 8)
+            .background(palette.background)
+        }
+    }
+
+    private func formField<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            EditorialKicker(text: label)
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 12)
+    }
+
+    private func durationButton(symbol: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(enabled ? palette.ink : palette.mutedInk.opacity(0.4))
+                .frame(width: EditorialLayout.controlHitTarget, height: EditorialLayout.controlHitTarget)
+                .overlay { Rectangle().stroke(palette.rule, lineWidth: 1) }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityLabel(symbol == "plus" ? "Increase duration" : "Decrease duration")
+    }
+
+    private func numberField(_ placeholder: String, text: Binding<String>, unit: String, field: NumberField) -> some View {
+        HStack(spacing: 5) {
+            TextField(placeholder, text: text)
+                .font(EditorialType.dataMono)
+                .monospacedDigit()
+                .foregroundStyle(palette.ink)
+                .keyboardType(.decimalPad)
+                .focused($focusedNumberField, equals: field)
+            Text(unit)
+                .font(EditorialType.micro)
+                .foregroundStyle(palette.mutedInk)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 10)
+        .frame(minHeight: 42)
+        .background(palette.paper)
+        .overlay { Rectangle().stroke(palette.rule, lineWidth: 1) }
+    }
+
+    private func save() {
+        guard let row = builtRow, !isSaving else { return }
+        RecentSportsPrefs.recordSelection(row.sport)
+        isSaving = true
+        Task {
+            await onSave(row)
+            isSaving = false
+            dismiss()
+        }
     }
 }
 

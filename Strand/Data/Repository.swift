@@ -3348,6 +3348,10 @@ final class Repository: ObservableObject {
         let samples = await hrSamples(from: from, to: now, limit: 200_000)
         guard samples.count >= 2 else { return [] }
         let hr = samples.map { (ts: $0.ts, bpm: $0.bpm) }
+        // HR-only windows mistake stress, heat, and everyday exertion for workouts. WHOOP 4.0 already
+        // banks gravity alongside HR; use that motion stream as the detector's confirmation signal.
+        let gravity = await gravitySamplesUnion(from: from, to: now, limit: 200_000)
+        let motion = gravity.isEmpty ? nil : AutoWorkoutDetector.motionPoints(gravity)
 
         // Resting HR: most recent nightly RHR in range, else the detector's own default (60).
         let restingBpm = days.last(where: { $0.restingHr != nil })?.restingHr
@@ -3363,7 +3367,7 @@ final class Repository: ObservableObject {
         let candidates: [DetectedWorkout]
         if TestCentre.active(.workouts), workoutsLog != nil {
             let (results, trace) = AutoWorkoutDetector.detectTrace(
-                hr: hr, restingBpm: restingBpm, motion: nil, savedSpans: savedSpans,
+                hr: hr, restingBpm: restingBpm, motion: motion, savedSpans: savedSpans,
                 minimumSustainedMinutes: AutoWorkoutDetector.minSustainedMin,
                 path: "autoDetect")
             for line in trace { emitWorkouts(line) }
@@ -3377,13 +3381,13 @@ final class Repository: ObservableObject {
                 }
                 .map { SavedWorkoutSpan(startSec: $0.startTs, endSec: $0.endTs) }
             for line in AutoWorkoutDetector.shadowComparisonLines(
-                hr: hr, restingBpm: restingBpm, motion: nil, savedSpans: labelledSpans) {
+                hr: hr, restingBpm: restingBpm, motion: motion, savedSpans: labelledSpans) {
                 emitWorkouts(line)
             }
             candidates = results
         } else {
             candidates = AutoWorkoutDetector.detect(hr: hr, restingBpm: restingBpm,
-                                                    motion: nil, savedSpans: savedSpans,
+                                                    motion: motion, savedSpans: savedSpans,
                                                     minimumSustainedMinutes: AutoWorkoutDetector.minSustainedMin)
         }
         return Self.selectAutoDetectCandidates(
