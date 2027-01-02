@@ -502,29 +502,37 @@ struct EditorialDetectedWorkoutEntry: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                Rectangle()
-                    .fill(palette.amber)
-                    .frame(width: 2.5)
-                VStack(alignment: .leading, spacing: 5) {
-                    EditorialKicker(text: "Detected workouts", color: palette.amber)
-                    Text("Review \(count) session\(count == 1 ? "" : "s")")
-                        .font(EditorialType.body.weight(.medium))
+                Image(systemName: "figure.run")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(palette.amber)
+                    .frame(width: 34, height: 34)
+                    .background(palette.background)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Detected workouts")
+                        .font(EditorialType.rowTitle)
                         .foregroundStyle(palette.ink)
+                    EditorialKicker(
+                        text: "\(count) session\(count == 1 ? "" : "s") · ready to review",
+                        color: palette.amber
+                    )
                 }
-                Spacer()
+
+                Spacer(minLength: 4)
+
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(palette.mutedInk)
             }
-            .frame(minHeight: EditorialLayout.controlHitTarget)
-            .padding(.horizontal, 13)
+            .padding(11)
             .background(palette.paper)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, EditorialLayout.horizontalInset)
-        .padding(.vertical, 10)
         .accessibilityLabel("Review \(count) detected workout sessions")
+        .accessibilityHint("Opens workout inclusion review")
+        .padding(.horizontal, EditorialLayout.horizontalInset)
+        .padding(.vertical, 11)
     }
 }
 
