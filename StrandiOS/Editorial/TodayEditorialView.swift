@@ -16,6 +16,7 @@ struct TodayEditorialView: View {
     let canStepForward: Bool
     let onStepDay: (Int) -> Void
     let onJumpToBand: (SignalKey) -> Void
+    let onOpenActivity: () -> Void
     let onOpenLog: () -> Void
     let onOpenArchive: () -> Void
     let onOpenSleep: () -> Void
@@ -62,6 +63,10 @@ struct TodayEditorialView: View {
                 onOpenBand: { key in
                     activeMetric = nil
                     onJumpToBand(key)
+                },
+                onOpenActivity: {
+                    activeMetric = nil
+                    onOpenActivity()
                 },
                 onOpenArchive: {
                     activeMetric = nil
@@ -752,33 +757,41 @@ struct TodayEditorialView: View {
     }
 
     private var stepsSection: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                EditorialKicker(text: "Steps")
-                if let steps = digest.steps {
-                    HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Text(NumberFormatter.localizedString(from: NSNumber(value: steps.count), number: .decimal))
-                            .font(.system(size: 30, weight: .regular, design: .serif))
-                            .monospacedDigit()
-                            .foregroundStyle(palette.ink)
-                        Text(steps.isEstimated ? "est. steps" : "steps")
+        Button(action: onOpenActivity) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    EditorialKicker(text: "Steps")
+                    if let steps = digest.steps {
+                        HStack(alignment: .firstTextBaseline, spacing: 5) {
+                            Text(NumberFormatter.localizedString(from: NSNumber(value: steps.count), number: .decimal))
+                                .font(.system(size: 30, weight: .regular, design: .serif))
+                                .monospacedDigit()
+                                .foregroundStyle(palette.ink)
+                            Text(steps.isEstimated ? "est. steps" : "steps")
+                                .font(EditorialType.caption)
+                                .foregroundStyle(palette.mutedInk)
+                        }
+                    } else {
+                        Text("No step count available")
                             .font(EditorialType.caption)
                             .foregroundStyle(palette.mutedInk)
+                            .padding(.top, 2)
                     }
-                } else {
-                    Text("No step count available")
-                        .font(EditorialType.caption)
-                        .foregroundStyle(palette.mutedInk)
-                        .padding(.top, 2)
                 }
+                Spacer()
+                Image(systemName: "figure.walk")
+                    .font(.system(size: 20, weight: .regular))
+                    .foregroundStyle(palette.sage)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(palette.mutedInk.opacity(0.6))
             }
-            Spacer()
-            Image(systemName: "figure.walk")
-                .font(.system(size: 20, weight: .regular))
-                .foregroundStyle(palette.sage)
+            .padding(.horizontal, EditorialLayout.horizontalInset)
+            .padding(.vertical, 13)
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, EditorialLayout.horizontalInset)
-        .padding(.vertical, 13)
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens the Activity tab")
     }
 
     private var emptyState: some View {
@@ -885,7 +898,7 @@ private enum TodayMetricInfo: String, Identifiable, Equatable {
         switch self {
         case .recovery: return String(localized: "EXPLORE BODY SIGNALS")
         case .hrv, .rhr, .respRate: return String(localized: "VIEW IN BODY")
-        case .strain: return String(localized: "VIEW IN ARCHIVE")
+        case .strain: return String(localized: "VIEW ACTIVITY")
         case .sleep: return String(localized: "OPEN SLEEP")
         case .skinTemp: return String(localized: "VIEW IN BODY")
         case .sleepDebt: return String(localized: "OPEN SLEEP")
@@ -902,6 +915,7 @@ private struct TodayMetricSheet: View {
     let baselines: [PersonalBaseline]
     let sleepDebt: EditorialSleepDebtSummary?
     let onOpenBand: (SignalKey) -> Void
+    let onOpenActivity: () -> Void
     let onOpenArchive: () -> Void
     let onOpenSleep: () -> Void
 
@@ -1033,7 +1047,7 @@ private struct TodayMetricSheet: View {
                         case .rhr: onOpenBand(.rhr)
                         case .respRate: onOpenBand(.respRate)
                         case .skinTemp: onOpenBand(.skinTemp)
-                        case .strain: onOpenArchive()
+                        case .strain: onOpenActivity()
                         case .sleep, .sleepDebt: onOpenSleep()
                         }
                     }

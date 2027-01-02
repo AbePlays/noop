@@ -1,5 +1,6 @@
 #if os(iOS)
 import Foundation
+import WhoopStore
 
 /// Deterministic 30-day sample dataset for previewing all five Editorial × Swiss tabs
 /// without pairing a WHOOP strap or touching SQLite.
@@ -13,6 +14,8 @@ enum EditorialDemoData {
         let summaries: [DaySummary]                // oldest -> newest
         let rawSignals: [String: [SignalKey: Double]]
         let eventsByDay: [String: [TimelineEvent]]
+        let workouts: [WorkoutRow]
+        let dailyKcalByDay: [String: Double]
     }
 
     static func generate(endingOn anchor: Date = Date()) -> Dataset {
@@ -73,6 +76,18 @@ enum EditorialDemoData {
         var summaries: [DaySummary] = []
         var rawSignals: [String: [SignalKey: Double]] = [:]
         var eventsByDay: [String: [TimelineEvent]] = [:]
+        var workouts: [WorkoutRow] = []
+        var dailyKcalByDay: [String: Double] = [:]
+
+        // Seed 91 days of active calories so the 13-week heatmap is populated in demo mode.
+        for offset in stride(from: -90, through: 0, by: 1) {
+            let day = cal.date(byAdding: .day, value: offset, to: today)!
+            let k = keyFmt.string(from: day)
+            let cycle = abs((offset + 90) * 37 % 7)
+            if cycle != 3 {
+                dailyKcalByDay[k] = Double(240 + ((abs(offset) * 89) % 420))
+            }
+        }
 
         for i in 0..<30 {
             let dayOffset = i - 29
@@ -226,9 +241,26 @@ enum EditorialDemoData {
             ]
 
             if i == 29 {
+                let start = dayTs + 9 * 3600 + 900
+                let durS = 34.0 * 60.0
+                workouts.append(WorkoutRow(
+                    startTs: start,
+                    endTs: start + Int(durS),
+                    sport: "Walking",
+                    source: "whoop",
+                    durationS: durS,
+                    energyKcal: 185,
+                    avgHr: 98,
+                    maxHr: 112,
+                    strain: 11.4,
+                    distanceM: 2_800,
+                    zonesJSON: #"{"z1":58,"z2":34,"z3":8,"z4":0,"z5":0}"#,
+                    notes: nil,
+                    steps: 3_620
+                ))
                 events.append(TimelineEvent(
                     id: "demo-w-\(dayKey)",
-                    sortTimestamp: dayTs + 9 * 3600 + 900,
+                    sortTimestamp: start,
                     timeLabel: "09:15",
                     kind: .workout,
                     title: "Walk · 34m",
@@ -238,9 +270,26 @@ enum EditorialDemoData {
                     deletableQuestion: nil
                 ))
             } else if i == 28 {
+                let start = dayTs + 10 * 3600 + 1800
+                let durS = 52.0 * 60.0
+                workouts.append(WorkoutRow(
+                    startTs: start,
+                    endTs: start + Int(durS),
+                    sport: "TraditionalStrengthTraining",
+                    source: "lifting",
+                    durationS: durS,
+                    energyKcal: 360,
+                    avgHr: 118,
+                    maxHr: 149,
+                    strain: 37.0,
+                    distanceM: nil,
+                    zonesJSON: #"{"z1":24,"z2":38,"z3":26,"z4":10,"z5":2}"#,
+                    notes: "Strength",
+                    steps: nil
+                ))
                 events.append(TimelineEvent(
                     id: "demo-w-\(dayKey)",
-                    sortTimestamp: dayTs + 10 * 3600 + 1800,
+                    sortTimestamp: start,
                     timeLabel: "10:30",
                     kind: .workout,
                     title: "Strength · 52m",
@@ -261,9 +310,26 @@ enum EditorialDemoData {
                     deletableQuestion: "Sauna · 18 min"
                 ))
             } else if i == 27 {
+                let start = dayTs + 8 * 3600 + 2400
+                let durS = 62.0 * 60.0
+                workouts.append(WorkoutRow(
+                    startTs: start,
+                    endTs: start + Int(durS),
+                    sport: "Running",
+                    source: "whoop",
+                    durationS: durS,
+                    energyKcal: 690,
+                    avgHr: 152,
+                    maxHr: 171,
+                    strain: 62.0,
+                    distanceM: 10_200,
+                    zonesJSON: #"{"z1":6,"z2":18,"z3":34,"z4":31,"z5":11}"#,
+                    notes: "Long Run",
+                    steps: 10_480
+                ))
                 events.append(TimelineEvent(
                     id: "demo-w-\(dayKey)",
-                    sortTimestamp: dayTs + 8 * 3600 + 2400,
+                    sortTimestamp: start,
                     timeLabel: "08:40",
                     kind: .workout,
                     title: "Long Run · 1h 02m",
@@ -284,13 +350,33 @@ enum EditorialDemoData {
                     deletableQuestion: "Late meal"
                 ))
             } else if i % 2 == 0 {
+                let isRun = i % 4 == 0
+                let start = dayTs + 17 * 3600 + 1800
+                let durS = (isRun ? 41.0 : 48.0) * 60.0
+                workouts.append(WorkoutRow(
+                    startTs: start,
+                    endTs: start + Int(durS),
+                    sport: isRun ? "Running" : "TraditionalStrengthTraining",
+                    source: isRun ? "whoop" : "manual",
+                    durationS: durS,
+                    energyKcal: isRun ? 480 : 320,
+                    avgHr: isRun ? 148 : 116,
+                    maxHr: isRun ? 168 : 142,
+                    strain: isRun ? 44.0 : 34.0,
+                    distanceM: isRun ? 7_000 : nil,
+                    zonesJSON: isRun
+                        ? #"{"z1":8,"z2":24,"z3":38,"z4":24,"z5":6}"#
+                        : #"{"z1":28,"z2":40,"z3":24,"z4":8,"z5":0}"#,
+                    notes: isRun ? nil : "Strength",
+                    steps: isRun ? 7_150 : nil
+                ))
                 events.append(TimelineEvent(
                     id: "demo-w-\(dayKey)",
-                    sortTimestamp: dayTs + 17 * 3600 + 1800,
+                    sortTimestamp: start,
                     timeLabel: "17:30",
                     kind: .workout,
-                    title: i % 4 == 0 ? "Run · 41m" : "Strength · 48m",
-                    detail: i % 4 == 0
+                    title: isRun ? "Run · 41m" : "Strength · 48m",
+                    detail: isRun
                         ? String(format: "7.0 km · Avg HR 148 bpm · +%.1f strain", 44.0 * effortFactor)
                         : String(format: "Avg HR 116 bpm · +%.1f strain", 34.0 * effortFactor),
                     chips: [],
@@ -302,7 +388,13 @@ enum EditorialDemoData {
             eventsByDay[dayKey] = events
         }
 
-        return Dataset(summaries: summaries, rawSignals: rawSignals, eventsByDay: eventsByDay)
+        return Dataset(
+            summaries: summaries,
+            rawSignals: rawSignals,
+            eventsByDay: eventsByDay,
+            workouts: workouts,
+            dailyKcalByDay: dailyKcalByDay
+        )
     }
 
     private static func demoHypnogram(deepRatio: Double, remRatio: Double, wakeRatio: Double) -> [StageSlice] {

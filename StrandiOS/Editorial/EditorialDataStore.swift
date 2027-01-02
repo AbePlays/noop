@@ -14,6 +14,7 @@ final class EditorialDataStore: ObservableObject {
     @Published private(set) var summaries: [DaySummary] = []              // oldest -> newest
     @Published private(set) var selectedDayKey: String = ""
     @Published private(set) var workouts: [WorkoutRow] = []
+    @Published private(set) var dailyKcalByDay: [String: Double] = [:]
     @Published private(set) var journalEntries: [JournalEntry] = []
     @Published private(set) var sleepNights: [EditorialSleepNight] = []  // newest -> oldest
     @Published private(set) var selectedSleepNightKey: String? = nil
@@ -69,7 +70,8 @@ final class EditorialDataStore: ObservableObject {
             self.demoRawSignals = dataset.rawSignals
             self.demoEventsByDay = dataset.eventsByDay
             self.rawDays = []
-            self.workouts = []
+            self.workouts = dataset.workouts
+            self.dailyKcalByDay = dataset.dailyKcalByDay
             self.journalEntries = []
             self.demoJournalEntries = []
             self.importedSleepDays = []
@@ -102,10 +104,17 @@ final class EditorialDataStore: ObservableObject {
 
         async let appleRowsTask = repo.appleDailyRows()
         async let estimatedStepsTask = repo.exploreSeries(key: "steps_est", source: "my-whoop")
+        let today = Repository.localDayKey(Date())
+        let fromHeatDate = Calendar.current.date(byAdding: .day, value: -100, to: Date()) ?? Date()
+        async let heatMetricsTask = repo.dailyMetrics(
+            fromDay: Self.dayParser.string(from: fromHeatDate),
+            toDay: today
+        )
         let loadedWorkouts = await repo.workoutRows(days: 120)
         let loadedJournal = await repo.journalEntries(days: 120)
         let appleRows = await appleRowsTask
         let estimatedSteps = await estimatedStepsTask
+        let heatMetrics = await heatMetricsTask
         let days = repo.days.sorted { $0.day < $1.day }
         let sleeps = repo.sleeps
         let allSessions = await repo.allSleepSessions(includeExcluded: true)
@@ -132,6 +141,10 @@ final class EditorialDataStore: ObservableObject {
             uniquingKeysWith: { _, latest in latest }
         )
         self.workouts = loadedWorkouts
+        self.dailyKcalByDay = Dictionary(
+            heatMetrics.compactMap { m in m.activeKcalEst.map { (m.day, $0) } },
+            uniquingKeysWith: max
+        )
         self.journalEntries = loadedJournal
         self.demoJournalEntries = []
         self.importedSleepDays = Set(repo.importedSleep.keys)
@@ -767,6 +780,34 @@ final class EditorialDataStore: ObservableObject {
             return EditorialStepCount(count: count, isEstimated: true)
         }
         return nil
+    }
+
+    /// Activity tab digest over the requested window and optional sport filter.
+    func activityDigest(
+        window: EditorialActivityWindow,
+        sportFilter: String?,
+        distanceSystem: UnitSystem
+    ) -> EditorialActivityDigest {
+        let anchorDayKey = isDemoMode ? (summaries.last?.dayKey ?? todayKey) : todayKey
+        let effortFactor = UnitPrefs.currentEffortDisplayFactor()
+        let scaleMax = effortFactor < 0.5 ? "21" : "100"
+        let ceiling = dailyPlan(forDayKey: anchorDayKey)?
+            .strainCeiling
+            .flatMap { Double($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+
+        return EditorialActivityBuilder.build(
+            window: window,
+            sportFilter: sportFilter,
+            anchorDayKey: anchorDayKey,
+            summaries: summaries,
+            workouts: workouts,
+            dailyKcalByDay: dailyKcalByDay,
+            stepsProvider: { [self] dayKey in steps(forDayKey: dayKey) },
+            distanceSystem: distanceSystem,
+            effortFactor: effortFactor,
+            strainScaleMax: scaleMax,
+            strainCeiling: ceiling
+        )
     }
 
     // MARK: - Chronological day timeline

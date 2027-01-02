@@ -1,9 +1,10 @@
 #if os(iOS)
 import SwiftUI
 import StrandDesign
+import WhoopStore
 
 /// Root shell for the Editorial × Swiss iPhone UI.
-/// Hosts the five native tabs (Today, Body, Sleep, Log, Archive), owns `EditorialDataStore`, and
+/// Hosts the five native tabs (Today, Activity, Sleep, Body, More), owns `EditorialDataStore`, and
 /// routes utility actions (Devices, Live HR, Settings, Classic NOOP UI) into upstream sheets so
 /// zero pairing, firmware, or settings logic is duplicated.
 struct EditorialRootView: View {
@@ -18,6 +19,7 @@ struct EditorialRootView: View {
 
     @StateObject private var store = EditorialDataStore()
     @State private var selectedTab: EditorialTab = .today
+    @State private var morePath: [EditorialMoreRoute] = []
     @State private var expandedSignal: SignalKey? = .hrv
     @State private var archiveWindow: EditorialWindow = .d14
     @State private var activeSheet: UtilitySheet?
@@ -55,6 +57,19 @@ struct EditorialRootView: View {
         return "\(elapsed / 3600)h ago"
     }
 
+    private var tabSelection: Binding<EditorialTab> {
+        Binding(
+            get: { selectedTab },
+            set: { next in
+                if next == .more && selectedTab == .more && !morePath.isEmpty {
+                    morePath.removeAll()
+                } else {
+                    selectedTab = next
+                }
+            }
+        )
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             EditorialTopBar(
@@ -78,7 +93,7 @@ struct EditorialRootView: View {
                 onSwitchToClassic: onSwitchToClassic
             )
 
-            TabView(selection: $selectedTab) {
+            TabView(selection: tabSelection) {
                 TodayEditorialView(
                     summary: store.currentSummary,
                     baselines: store.baselines(window: .d14),
@@ -96,8 +111,15 @@ struct EditorialRootView: View {
                         expandedSignal = key
                         selectedTab = .body
                     },
-                    onOpenLog: { selectedTab = .log },
-                    onOpenArchive: { selectedTab = .archive },
+                    onOpenActivity: { selectedTab = .activity },
+                    onOpenLog: {
+                        morePath = [.log]
+                        selectedTab = .more
+                    },
+                    onOpenArchive: {
+                        morePath = [.archive]
+                        selectedTab = .more
+                    },
                     onOpenSleep: {
                         store.selectSleepNight(forDayKey: store.selectedDayKey)
                         selectedTab = .sleep
@@ -113,16 +135,13 @@ struct EditorialRootView: View {
                 .tabItem { Label("Today", systemImage: "square.grid.2x2") }
                 .tag(EditorialTab.today)
 
-                BodyBaselineView(
-                    summary: store.currentSummary,
-                    baselinesProvider: { store.baselines(window: $0) },
-                    vo2Max: store.vo2Max,
-                    expandedSignal: $expandedSignal,
-                    onOpenLive: { openAfterDismiss(.live) },
-                    onRefresh: refreshAll
+                EditorialActivityView(
+                    store: store,
+                    onRefresh: refreshAll,
+                    onSaveManualWorkout: saveManualWorkout
                 )
-                .tabItem { Label("Body", systemImage: "slider.horizontal.3") }
-                .tag(EditorialTab.body)
+                .tabItem { Label("Activity", systemImage: "figure.run") }
+                .tag(EditorialTab.activity)
 
                 EditorialSleepView(
                     nights: store.sleepNights,
@@ -136,40 +155,44 @@ struct EditorialRootView: View {
                 .tabItem { Label("Sleep", systemImage: "moon") }
                 .tag(EditorialTab.sleep)
 
-                LogTimelineView(
+                BodyBaselineView(
                     summary: store.currentSummary,
-                    events: store.timelineEvents(for: store.selectedDayKey),
-                    canStepBack: store.canStepBackward,
-                    canStepForward: store.canStepForward,
-                    onStepDay: { store.stepSelectedDay(by: $0) },
+                    baselinesProvider: { store.baselines(window: $0) },
+                    vo2Max: store.vo2Max,
+                    expandedSignal: $expandedSignal,
+                    onOpenLive: { openAfterDismiss(.live) },
+                    onRefresh: refreshAll
+                )
+                .tabItem { Label("Body", systemImage: "slider.horizontal.3") }
+                .tag(EditorialTab.body)
+
+                EditorialMoreView(
+                    store: store,
+                    path: $morePath,
+                    archiveWindow: $archiveWindow,
+                    onSelectArchiveDay: { dayKey in
+                        store.selectDay(dayKey)
+                        morePath.removeAll()
+                        selectedTab = .today
+                    },
+                    onOpenSleep: { dayKey in
+                        store.selectSleepNight(forDayKey: dayKey)
+                        morePath.removeAll()
+                        selectedTab = .sleep
+                    },
+                    onOpenLive: { activeSheet = .live },
+                    onOpenDevices: { activeSheet = .devices },
+                    onOpenSettings: { activeSheet = .editorialSettings },
                     onAddNote: { text in
                         await store.addJournalNote(text, repo: repo)
                     },
                     onDeleteJournal: { question in
                         await store.removeJournalEntry(question: question, dayKey: store.selectedDayKey, repo: repo)
                     },
-                    onOpenSleep: { dayKey in
-                        store.selectSleepNight(forDayKey: dayKey)
-                        selectedTab = .sleep
-                    },
                     onRefresh: refreshAll
                 )
-                .tabItem { Label("Log", systemImage: "clock") }
-                .tag(EditorialTab.log)
-
-                ArchiveIndexView(
-                    summary: store.currentSummary,
-                    summaries: store.summaries,
-                    recentSummaries: store.recentSummariesNewestFirst,
-                    window: $archiveWindow,
-                    onSelectDay: { dayKey in
-                        store.selectDay(dayKey)
-                        selectedTab = .today
-                    },
-                    onRefresh: refreshAll
-                )
-                .tabItem { Label("Archive", systemImage: "chart.line.uptrend.xyaxis") }
-                .tag(EditorialTab.archive)
+                .tabItem { Label("More", systemImage: "ellipsis") }
+                .tag(EditorialTab.more)
             }
             .tint(palette.sage)
         }
@@ -232,6 +255,13 @@ struct EditorialRootView: View {
         await model.intelligence.analyzeRecent()
         await refreshAll()
         return true
+    }
+
+    private func saveManualWorkout(_ row: WorkoutRow, replacing: WorkoutRow?) async {
+        guard !demoDataEnabled else { return }
+        await repo.saveManualWorkout(row, replacing: replacing)
+        await model.intelligence.analyzeRecent()
+        await refreshAll()
     }
 
     private func openAfterDismiss(_ target: UtilitySheet) {
