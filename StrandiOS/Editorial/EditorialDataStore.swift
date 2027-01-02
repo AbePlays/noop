@@ -18,6 +18,7 @@ final class EditorialDataStore: ObservableObject {
     @Published private(set) var journalEntries: [JournalEntry] = []
     @Published private(set) var sleepNights: [EditorialSleepNight] = []  // newest -> oldest
     @Published private(set) var selectedSleepNightKey: String? = nil
+    @Published private(set) var detectedWorkout: DetectedWorkout? = nil
     @Published private(set) var isLoaded = false
     @Published private(set) var isDemoMode = false
     @Published private(set) var vo2Max: EditorialVo2MaxSummary?
@@ -29,6 +30,7 @@ final class EditorialDataStore: ObservableObject {
     private var demoJournalEntries: [JournalEntry] = []                   // demo-only check-in overlay
     private var importedSleepDays: Set<String> = []
     private var demoImportedSleepDays: Set<String> = []
+    private var demoDetectedHandled = false
     private var appleStepsByDay: [String: Int] = [:]
     private var estimatedStepsByDay: [String: Int] = [:]
 
@@ -98,6 +100,7 @@ final class EditorialDataStore: ObservableObject {
                 history: demoHistory,
                 methodLabel: "Estimated · heart-rate ratio"
             )
+            self.detectedWorkout = Self.demoDetectedCandidate(handled: demoDetectedHandled)
             isLoaded = true
             return
         }
@@ -168,7 +171,32 @@ final class EditorialDataStore: ObservableObject {
             selectedDayKey = built.last?.dayKey ?? Repository.localDayKey(Date())
         }
         await loadVo2Max(from: repo)
+        self.detectedWorkout = await repo.autoDetectCandidate()
         isLoaded = true
+    }
+
+    func reloadDetectedWorkout(from repo: Repository) async {
+        if isDemoMode {
+            detectedWorkout = Self.demoDetectedCandidate(handled: demoDetectedHandled)
+            return
+        }
+        detectedWorkout = await repo.autoDetectCandidate()
+    }
+
+    func clearDetectedWorkout(markDemoHandled: Bool = false) {
+        if markDemoHandled && isDemoMode {
+            demoDetectedHandled = true
+        }
+        detectedWorkout = nil
+    }
+
+    private static func demoDetectedCandidate(handled: Bool) -> DetectedWorkout? {
+        guard PuffinExperiment.autoDetectWorkoutsEnabled, !handled else { return nil }
+        let cal = Calendar.current
+        let yesterday = cal.date(byAdding: .day, value: -1, to: cal.startOfDay(for: Date())) ?? Date()
+        let start = Int(yesterday.timeIntervalSince1970) + 17 * 3600 + 10 * 60
+        let end = start + 68 * 60
+        return DetectedWorkout(startSec: start, endSec: end, avgBpm: 146, peakBpm: 174, durationMin: 68)
     }
 
     private func loadVo2Max(from repo: Repository) async {

@@ -14,6 +14,7 @@ struct EditorialSettingsView: View {
     /// Live-HR Lock Screen / Dynamic Island banner. Off by default in Editorial; classic NOOP's own
     /// Settings switch is independent so the two shells never leak into each other.
     @AppStorage(UnitPrefs.editorialLiveActivityKey) private var liveActivityEnabled = false
+    @AppStorage(PuffinExperiment.autoDetectWorkoutsKey) private var autoDetectWorkoutsEnabled = false
     let onOpenDevices: () -> Void
     let onOpenLive: () -> Void
     let onOpenUpstreamSettings: () -> Void
@@ -46,6 +47,12 @@ struct EditorialSettingsView: View {
                         .padding(.top, EditorialLayout.sectionGroupGap)
                     EditorialRule()
                     liveActivityToggleRow
+                    EditorialRule()
+
+                    sectionHeader("Workouts")
+                        .padding(.top, EditorialLayout.sectionGroupGap)
+                    EditorialRule()
+                    autoDetectToggleRow
                     EditorialRule()
 
                     sectionHeader("Strap & App")
@@ -142,6 +149,24 @@ struct EditorialSettingsView: View {
                         .font(EditorialType.rowTitle)
                         .foregroundStyle(palette.ink)
                     Text("Show live BPM on the Lock Screen and Dynamic Island. Off by default — you can also swipe a banner away on the Lock Screen.")
+                        .font(EditorialType.caption)
+                        .foregroundStyle(palette.mutedInk)
+                }
+            }
+            .tint(palette.sage)
+        }
+        .padding(.horizontal, EditorialLayout.horizontalInset)
+        .padding(.vertical, EditorialLayout.sectionVerticalInset)
+    }
+
+    private var autoDetectToggleRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle(isOn: $autoDetectWorkoutsEnabled) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Auto-detect workouts")
+                        .font(EditorialType.rowTitle)
+                        .foregroundStyle(palette.ink)
+                    Text("Scans the last 2 days for sustained elevated HR (≥ 12 min) and suggests saving it. Never saves automatically.")
                         .font(EditorialType.caption)
                         .foregroundStyle(palette.mutedInk)
                 }

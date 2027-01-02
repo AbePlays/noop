@@ -1,5 +1,6 @@
 #if os(iOS)
 import SwiftUI
+import StrandAnalytics
 
 /// Tab 1 — Daylight Monograph.
 /// Insight-first hierarchy: hero, what moved, sleep, plan, pattern, and the day's next action.
@@ -12,6 +13,8 @@ struct TodayEditorialView: View {
     let dailyPlan: EditorialDailyPlan?
     let behaviorInsight: EditorialBehaviorInsight?
     let digest: EditorialTodayDigest
+    let detectedWorkout: DetectedWorkout?
+    let isSavingDetected: Bool
     let canStepBack: Bool
     let canStepForward: Bool
     let onStepDay: (Int) -> Void
@@ -21,6 +24,9 @@ struct TodayEditorialView: View {
     let onOpenArchive: () -> Void
     let onOpenSleep: () -> Void
     let onOpenCheckIn: (String?) -> Void
+    let onPickSportDetected: (DetectedWorkout) -> Void
+    let onQuickSaveDetected: (DetectedWorkout) async -> Void
+    let onDismissDetected: (DetectedWorkout) -> Void
     let onRefresh: () async -> Void
 
     var body: some View {
@@ -29,6 +35,16 @@ struct TodayEditorialView: View {
                 if let summary {
                     heroSection(summary)
                     EditorialRule()
+                    if let candidate = detectedWorkout {
+                        EditorialDetectedWorkoutCard(
+                            candidate: candidate,
+                            isSaving: isSavingDetected,
+                            onPickSport: { onPickSportDetected(candidate) },
+                            onQuickSave: { Task { await onQuickSaveDetected(candidate) } },
+                            onDismiss: { onDismissDetected(candidate) }
+                        )
+                        EditorialRule()
+                    }
                     movedSection(digest.moved)
                     EditorialRule()
                     sleepSection(summary)

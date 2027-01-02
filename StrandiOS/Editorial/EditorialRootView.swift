@@ -1,6 +1,7 @@
 #if os(iOS)
 import SwiftUI
 import StrandDesign
+import StrandAnalytics
 import WhoopStore
 
 /// Root shell for the Editorial × Swiss iPhone UI.
@@ -16,6 +17,7 @@ struct EditorialRootView: View {
 
     @AppStorage(EditorialAppearance.storageKey) private var appearanceRaw = EditorialAppearance.system.rawValue
     @AppStorage(EditorialDemoData.storageKey) private var demoDataEnabled = false
+    @AppStorage(PuffinExperiment.autoDetectWorkoutsKey) private var autoDetectWorkoutsEnabled = false
 
     @StateObject private var store = EditorialDataStore()
     @State private var selectedTab: EditorialTab = .today
@@ -24,6 +26,8 @@ struct EditorialRootView: View {
     @State private var archiveWindow: EditorialWindow = .d14
     @State private var activeSheet: UtilitySheet?
     @State private var activeCheckIn: EditorialCheckInRequest?
+    @State private var detectedPrefillTarget: DetectedPrefillTarget?
+    @State private var isSavingDetectedWorkout = false
 
     let onSwitchToClassic: () -> Void
 
@@ -104,6 +108,8 @@ struct EditorialRootView: View {
                         forDayKey: store.selectedDayKey,
                         behaviorInsight: store.strongestBehaviorInsight()
                     ),
+                    detectedWorkout: store.detectedWorkout,
+                    isSavingDetected: isSavingDetectedWorkout,
                     canStepBack: store.canStepBackward,
                     canStepForward: store.canStepForward,
                     onStepDay: { store.stepSelectedDay(by: $0) },
@@ -130,6 +136,11 @@ struct EditorialRootView: View {
                             focusedQuestion: focusedQuestion
                         )
                     },
+                    onPickSportDetected: { candidate in
+                        detectedPrefillTarget = DetectedPrefillTarget(candidate: candidate)
+                    },
+                    onQuickSaveDetected: quickSaveDetectedWorkout,
+                    onDismissDetected: dismissDetectedWorkout,
                     onRefresh: refreshAll
                 )
                 .tabItem { Label("Today", systemImage: "square.grid.2x2") }
@@ -137,6 +148,12 @@ struct EditorialRootView: View {
 
                 EditorialActivityView(
                     store: store,
+                    isSavingDetected: isSavingDetectedWorkout,
+                    onPickSportDetected: { candidate in
+                        detectedPrefillTarget = DetectedPrefillTarget(candidate: candidate)
+                    },
+                    onQuickSaveDetected: quickSaveDetectedWorkout,
+                    onDismissDetected: dismissDetectedWorkout,
                     onRefresh: refreshAll,
                     onSaveManualWorkout: saveManualWorkout
                 )
@@ -209,9 +226,19 @@ struct EditorialRootView: View {
         .onChangeCompat(of: demoDataEnabled) { enabled in
             Task { await store.reload(from: repo, demoMode: enabled) }
         }
+        .onChangeCompat(of: autoDetectWorkoutsEnabled) { _ in
+            Task { await store.reloadDetectedWorkout(from: repo) }
+        }
         .sheet(item: $activeSheet) { sheet in
             utilitySheetView(sheet)
                 .editorialSheet(palette: palette)
+        }
+        .sheet(item: $detectedPrefillTarget) { target in
+            ManualWorkoutSheet(editing: target.prefillRow) { row, _ in
+                Task {
+                    await savePrefilledDetectedWorkout(row, candidate: target.candidate)
+                }
+            }
         }
         .sheet(item: $activeCheckIn) { request in
             let answers = store.checkInAnswers(forDayKey: request.dayKey)
@@ -264,6 +291,39 @@ struct EditorialRootView: View {
         await refreshAll()
     }
 
+    private func quickSaveDetectedWorkout(_ candidate: DetectedWorkout) async {
+        isSavingDetectedWorkout = true
+        defer { isSavingDetectedWorkout = false }
+        if demoDataEnabled {
+            store.clearDetectedWorkout(markDemoHandled: true)
+            return
+        }
+        if await repo.saveDetectedWorkout(candidate) {
+            await model.intelligence.analyzeRecent()
+            await refreshAll()
+        }
+    }
+
+    private func savePrefilledDetectedWorkout(_ row: WorkoutRow, candidate: DetectedWorkout) async {
+        isSavingDetectedWorkout = true
+        defer { isSavingDetectedWorkout = false }
+        if demoDataEnabled {
+            store.clearDetectedWorkout(markDemoHandled: true)
+            return
+        }
+        await repo.saveManualWorkout(row, replacing: nil)
+        repo.dismissDetectedSuggestion(candidate)
+        await model.intelligence.analyzeRecent()
+        await refreshAll()
+    }
+
+    private func dismissDetectedWorkout(_ candidate: DetectedWorkout) {
+        if !demoDataEnabled {
+            repo.dismissDetectedSuggestion(candidate)
+        }
+        store.clearDetectedWorkout(markDemoHandled: true)
+    }
+
     private func openAfterDismiss(_ target: UtilitySheet) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
             activeSheet = target
@@ -314,5 +374,28 @@ struct EditorialRootView: View {
 private enum UtilitySheet: String, Identifiable {
     case editorialSettings, devices, live, settings
     var id: String { rawValue }
+}
+
+private struct DetectedPrefillTarget: Identifiable {
+    let id = UUID()
+    let candidate: DetectedWorkout
+
+    var prefillRow: WorkoutRow {
+        WorkoutRow(
+            startTs: candidate.startSec,
+            endTs: candidate.endSec,
+            sport: "",
+            source: "manual",
+            durationS: Double(max(60, candidate.endSec - candidate.startSec)),
+            energyKcal: nil,
+            avgHr: candidate.avgBpm,
+            maxHr: candidate.peakBpm,
+            strain: nil,
+            distanceM: nil,
+            zonesJSON: nil,
+            notes: nil,
+            steps: nil
+        )
+    }
 }
 #endif

@@ -1,5 +1,6 @@
 #if os(iOS)
 import SwiftUI
+import StrandAnalytics
 
 /// Horizontal hairline rule matching the Editorial × Swiss prototype.
 struct EditorialRule: View {
@@ -383,6 +384,112 @@ struct EditorialTopBar: View {
         .padding(.horizontal, EditorialLayout.horizontalInset)
         .padding(.vertical, 4)
         .overlay(alignment: .bottom) { EditorialRule() }
+    }
+}
+
+/// Editorial-styled suggestion card for an auto-detected sustained-elevated-HR workout window.
+struct EditorialDetectedWorkoutCard: View {
+    @Environment(\.editorialPalette) private var palette
+    let candidate: DetectedWorkout
+    let isSaving: Bool
+    let onPickSport: () -> Void
+    let onQuickSave: () -> Void
+    let onDismiss: () -> Void
+
+    private static let mediumDateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale.current
+        f.dateStyle = .medium
+        f.timeStyle = .none
+        return f
+    }()
+
+    private var windowSummary: String {
+        let startDate = Date(timeIntervalSince1970: TimeInterval(candidate.startSec))
+        let endDate = Date(timeIntervalSince1970: TimeInterval(candidate.endSec))
+        let start = EditorialSleepFormat.timeFormatter.string(from: startDate)
+        let end = EditorialSleepFormat.timeFormatter.string(from: endDate)
+        let cal = Calendar.current
+        let dayPrefix: String
+        if cal.isDateInToday(startDate) {
+            dayPrefix = "Today"
+        } else if cal.isDateInYesterday(startDate) {
+            dayPrefix = "Yesterday"
+        } else {
+            dayPrefix = Self.mediumDateFormatter.string(from: startDate)
+        }
+        return "Elevated heart rate · \(dayPrefix) \(start)–\(end)"
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            Rectangle()
+                .fill(palette.amber)
+                .frame(width: 2.5)
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .center) {
+                    EditorialKicker(text: "Detected workout", color: palette.amber)
+                    Spacer()
+                    Button(action: onDismiss) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(palette.mutedInk)
+                            .frame(width: 24, height: 24)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isSaving)
+                    .accessibilityLabel("Dismiss detected workout suggestion")
+                }
+
+                Text(windowSummary)
+                    .font(EditorialType.sleepVerdict)
+                    .foregroundStyle(palette.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Text("\(candidate.durationMin)m · avg \(candidate.avgBpm) bpm · peak \(candidate.peakBpm) bpm")
+                    .font(EditorialType.scaleMono)
+                    .monospacedDigit()
+                    .foregroundStyle(palette.mutedInk)
+
+                HStack(spacing: 8) {
+                    Button(action: onPickSport) {
+                        Text("PICK SPORT & SAVE")
+                            .font(EditorialType.micro.weight(.semibold))
+                            .tracking(0.6)
+                            .foregroundStyle(palette.background)
+                            .frame(maxWidth: .infinity)
+                            .frame(minHeight: 36)
+                            .background(palette.sage)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isSaving)
+
+                    Button(action: onQuickSave) {
+                        Text("QUICK SAVE")
+                            .font(EditorialType.micro.weight(.medium))
+                            .tracking(0.6)
+                            .foregroundStyle(palette.ink)
+                            .frame(maxWidth: .infinity)
+                            .frame(minHeight: 36)
+                            .background(palette.background)
+                            .overlay {
+                                Rectangle().stroke(palette.rule, lineWidth: 1)
+                            }
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isSaving)
+                }
+                .padding(.top, 2)
+            }
+            .padding(13)
+        }
+        .background(palette.paper)
+        .padding(.horizontal, EditorialLayout.horizontalInset)
+        .padding(.vertical, 12)
     }
 }
 #endif
